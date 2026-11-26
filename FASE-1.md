@@ -19,3 +19,25 @@ Se valoraron tres reglas geográficas. Solo sede simplifica el recuento y omite 
 La provincia sola abarca todos sus municipios. El municipio solo se asocia a su provincia una vez identificado. Ambos filtros se aplican conjuntamente. Se normalizan mayúsculas, acentos y variantes conocidas para sugerir coincidencias, y se guarda el nombre oficial y el código de la [relación municipal del INE](https://ine.es/dyngs/INEbase/es/operacion.htm?c=Estadistica_C&cid=1254736177031&idp=1254735976614). Ante varios municipios posibles, se muestran las opciones con sus provincias y se espera la selección antes de buscar. Ante una combinación incompatible, se indican el conflicto y las opciones de corrección. Si el texto no coincide, se solicita una corrección o selección. Se conserva el filtro confirmado en el historial.
 
 Comprobación prevista: consultas por provincia, por municipio único y por ambos, más pruebas de homonimia, incompatibilidad y empresa con sede fuera y sucursal dentro.
+
+## 2. Datos y verificación
+
+Para verificar una empresa se exige identificador interno, nombre comercial o razón social, actividad y segmento coincidentes, dirección física pertinente con municipio y provincia, correo válido, estado y evidencias. Son opcionales razón social adicional, código postal, web, otras ubicaciones y correos, área de servicio y teléfono corporativo público acreditado. El teléfono aporta una vía adicional de contacto. Se excluyen contactos personales y datos privados.
+
+| Campo | Evidencia admisible |
+|---|---|
+| Identidad y actividad | Web oficial, registro público o ficha de organismo o colegio profesional que identifique a la empresa y describa su actividad. Una categoría genérica resulta insuficiente para un nicho. |
+| Ubicación | Web oficial, registro público o ficha profesional que identifique empresa y dirección física. Un domicilio formal sin indicios de presencia física queda pendiente. |
+| Correo y teléfono | Publicación oficial de la empresa o ficha pública gestionada por un organismo, colegio o asociación que atribuya expresamente el contacto a la empresa. |
+
+Mapas y agregadores sirven para descubrir candidatos. Sus fichas pueden acreditar datos si están gestionadas por la empresa o por una entidad autorizada. Cada evidencia vincula el dato con una URL, fecha de consulta y extracto o descripción revisable.
+
+Comprobar solo el formato admite buzones de procedencia desconocida. Se adopta formato y publicación acreditada porque permite revisar la atribución. Un dominio gratuito es admisible si el buzón se publica como contacto corporativo. Se excluyen correos inferidos, formularios y buzones personales. La entregabilidad es una comprobación distinta y se muestra como no comprobada. Quedan fuera de alcance el envío de mensajes de prueba y el sondeo de buzones.
+
+Se deduplica por identificador empresarial público cuando existe, o por coincidencia corroborada de razón social, dominio y direcciones. El nombre solo no justifica fusionar. Se conservan ubicaciones, fuentes y valores discrepantes. Un conflicto material bloquea la verificación. Los valores desconocidos quedan vacíos.
+
+- Verificada si cumple identidad, actividad, ubicación y correo.
+- Pendiente si falta evidencia, hay conflicto material o una fuente falló. Se conserva para revisión, con motivo visible.
+- Descartada si la evidencia demuestra que está fuera del alcance o no es elegible. Se conserva el motivo.
+
+Solo se exportan verificadas, para evitar que se utilicen datos aún sin acreditar. Probar con datos ficticios correos sin atribución, sintaxis errónea, discrepancias, duplicados, homónimos y selecciones mixtas.
