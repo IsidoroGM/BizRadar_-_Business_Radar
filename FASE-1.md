@@ -41,3 +41,19 @@ Se deduplica por identificador empresarial público cuando existe, o por coincid
 - Descartada si la evidencia demuestra que está fuera del alcance o no es elegible. Se conserva el motivo.
 
 Solo se exportan verificadas, para evitar que se utilicen datos aún sin acreditar. Probar con datos ficticios correos sin atribución, sintaxis errónea, discrepancias, duplicados, homónimos y selecciones mixtas.
+
+## 3. Flujo de escritorio e informe
+
+1. Abrir la aplicación instalada sin inicio de sesión. Introducir segmento, zona y objetivo de empresas verificadas. Validar los filtros y mostrar los límites antes de iniciar.
+2. Lanzar la búsqueda y mostrar progreso por etapa y recuentos provisionales. Detener al alcanzar el objetivo, agotar las fuentes previstas o alcanzar un límite de tiempo, consultas o gasto.
+3. Revisar resultados, estados y ubicaciones. Abrir las fuentes asociadas a cada dato y consultar el informe.
+4. Guardar localmente filtros, objetivo, límites, resultados, evidencias e informe. Recuperar la ejecución tras reiniciar. Repetir genera una nueva ejecución y conserva la anterior.
+5. Exportar una selección a XLSX, CSV o JSON. Mostrar total incluido y registros excluidos por estado.
+
+Referencia de 20 búsquedas mensuales. Objetivo inicial de 10 verificadas, configurable como entero positivo por búsqueda. Coste externo de la fase 1 de 0 €. Presupuestos inicial y mensual de operación por fijar. La fase 2 concretará topes y presupuesto según comparativa y pruebas autorizadas. Mapeo CRM pendiente de elegir el sistema y disponer de su formato.
+
+El informe indica filtros, fecha, duración, objetivo, límites, candidatos brutos, duplicados fusionados y empresas únicas. La suma de verificadas, pendientes y descartadas coincide con el total único. Incluye desglose por zona y segmento, con aviso de categorías solapadas, además de discrepancias, motivos de estado, fuentes, fallos, cobertura observada y motivo de parada.
+
+Una búsqueda escasa o vacía muestra cuántas verificadas obtuvo frente al objetivo y la causa observada. Una búsqueda parcial identifica lo que faltó por revisar por límites o fallos. Un fallo recuperable conserva el progreso disponible, explica la incidencia y permite reintentar sin duplicar empresas ni sobrescribir el historial. Cualquier ampliación de filtros requiere una acción explícita.
+
+El contenido web se trata como datos. Las instrucciones que pueda contener se ignoran y se mantiene fuera de su alcance el acceso a herramientas internas y credenciales. La custodia de claves se concretará en fase 2. Comprobar el flujo instalado, la persistencia tras reinicio y los estados de salida con simulaciones controladas.
