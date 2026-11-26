@@ -57,3 +57,26 @@ El informe indica filtros, fecha, duración, objetivo, límites, candidatos brut
 Una búsqueda escasa o vacía muestra cuántas verificadas obtuvo frente al objetivo y la causa observada. Una búsqueda parcial identifica lo que faltó por revisar por límites o fallos. Un fallo recuperable conserva el progreso disponible, explica la incidencia y permite reintentar sin duplicar empresas ni sobrescribir el historial. Cualquier ampliación de filtros requiere una acción explícita.
 
 El contenido web se trata como datos. Las instrucciones que pueda contener se ignoran y se mantiene fuera de su alcance el acceso a herramientas internas y credenciales. La custodia de claves se concretará en fase 2. Comprobar el flujo instalado, la persistencia tras reinicio y los estados de salida con simulaciones controladas.
+
+## 4. Criterios de aceptación
+
+En fase 5, ejecutar los tres casos desde la aplicación instalada. Preparar previamente una muestra manual fechada con URLs y razones de inclusión o exclusión bajo las mismas reglas. Usar también casos ficticios para repetir condiciones de borde.
+
+| Búsqueda | Revisión y umbral |
+|---|---|
+| Constructoras de edificios y obra nueva, provincia de Madrid. Objetivo 10. | Revisar actividad, dirección provincial, correo y duplicados. Obtener 10 verificadas y al menos 7 de 10 elegibles de referencia. Cero verificadas improcedentes. |
+| Aplicadores de impermeabilización, municipio de Valladolid. Objetivo 5. | Exigir aplicación explícita y localización municipal. Excluir distribuidores sin aplicación y establecimientos en municipios vecinos. Si se documentan 5 elegibles, obtener 5 y recuperar al menos 4 de referencia. Si se documentan de 1 a 4, recuperar al menos el 80 % redondeado hacia arriba y explicar el objetivo incumplido. Si se documentan cero, conseguir una muestra verificable antes de aceptar la cobertura del caso. Cero verificadas improcedentes. |
+| Distribuidores de materiales, Cabanes, provincia de Girona. Objetivo 3. | Introducir Cabanes primero sin provincia y comprobar que se pide desambiguar entre Girona y Castellón. Seleccionar Girona y comprobar que excluye ubicaciones fuera y meras áreas de servicio. Si existen elegibles en una muestra de hasta 3, recuperar al menos el 80 % redondeado hacia arriba. Si muestra y búsqueda dan cero, explicar cobertura y motivo de parada. Simular una sede fuera con dos sucursales dentro, un homónimo y un área de servicio sin local. La empresa cuenta una vez, conserva ambas sucursales y el homónimo se mantiene separado. Probar también que un municipio confirmado y una provincia incompatible bloquean la búsqueda hasta su corrección. |
+
+| Área | Comprobación |
+|---|---|
+| Instalador | Instalar y arrancar en Windows 11 de 64 bits desde un entorno limpio compatible, sin herramientas de desarrollo ni inicio de sesión en la aplicación. Ejecutar allí los tres casos. Usar demos en navegador durante el desarrollo cuando sean viables. |
+| Evidencias | Revisar el 100 % de las verificadas. Cada una acredita identidad, actividad, ubicación y correo. Cada campo opcional cumplimentado es trazable. Cero enlaces inventados. |
+| Historial | Tras reiniciar, recuperar filtros, resultados, estados, evidencias e informe. Exportar la misma selección. Repetir preserva la ejecución anterior. |
+| Informe | Conciliar todos los recuentos. Simular cero resultados y una caída de fuente con salida parcial. Explicar límites, fallo, motivo de parada y progreso conservado. El reintento evita duplicados. Registrar duración y coste por caso. Fijar umbrales operativos en fase 2 antes de probar el MVP. |
+| XLSX | Abrir en Excel. Comprobar Empresas, Fuentes y Resumen, vínculos por identificador, códigos postales y teléfonos como texto, y valores con apariencia de fórmula tratados como datos. |
+| CSV | Validar UTF-8, acentos, comillas, separadores, columnas e identificadores. Probar importación con datos ficticios. |
+| JSON | Validar contra el esquema versionado acordado en fase 3. Comprobar ubicaciones y procedencia. Probar importación con datos ficticios. |
+| Coherencia | Exportar la misma selección en los tres formatos. Comparar identificadores, datos equivalentes y recuentos. Excluir pendientes y descartadas. |
+
+La fase 1 entrega requisitos y criterios. El boceto y la especificación técnica de datos corresponden a la fase 3. La ejecución y medición corresponden a la fase 5.

@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 25 de noviembre de 2026. La fase 1 está pendiente de aprobación. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 25 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -12,18 +12,16 @@ Estado del proyecto al 25 de noviembre de 2026. La fase 1 está pendiente de apr
 - **Integración.** El destino futuro es un CRM. El producto y su formato de importación quedan por concretar.
 - **GitHub.** El usuario creará el repositorio más adelante. La visibilidad y la cadencia de revisión están pendientes.
 
-## Propuestas pendientes de aprobación
+## Decisiones de la fase 1
 
-| Tema | Propuesta |
-|---|---|
-| Segmentación | Añadir especialistas en rehabilitación y restauración, impermeabilización, fachadas, aislamiento y pavimentos. Una entidad puede encajar en varios segmentos. |
-| Ubicación | Admitir sedes y establecimientos físicos acreditados. Conservar las sucursales pertinentes como ubicaciones distintas y mostrar las menciones al área de servicio para revisión. |
-| Correo | Exigir un correo corporativo o profesional público por empresa verificada. Comprobar formato y atribución a la empresa a partir de su web o una fuente autorizada. La comprobación propuesta cubre formato y procedencia. La entregabilidad del buzón queda por decidir. Si falta evidencia, dejar el registro pendiente. |
-| Historial | Conservar localmente los filtros, resultados, evidencias e informe de cada búsqueda. |
-| Informe | Incluir recuentos por estado, desglose por segmento y zona, motivos de revisión o descarte, discrepancias, fuentes y límites de cobertura. |
-| Demos | Revisar el flujo en navegador durante el desarrollo y comprobar el MVP desde la aplicación instalada. |
+- Cinco grupos de actividad con especialidades y clasificación múltiple respaldada por evidencia.
+- Sedes y establecimientos físicos acreditados. Una empresa cuenta una vez y conserva sus sucursales pertinentes. Los filtros municipales emplean códigos del INE.
+- Correo corporativo público validado por formato y atribución, con entregabilidad sin comprobar. Teléfono corporativo público opcional. Exportación limitada a verificadas.
+- Historial local con filtros, resultados, fuentes e informe. Objetivo inicial configurable de 10 verificadas y referencia de 20 búsquedas mensuales.
+- Windows 11 de 64 bits como plataforma inicial de aceptación. Casos en Madrid, Valladolid y Cabanes (Girona).
+- Coste externo de 0 € en fase 1. Presupuesto operativo, topes, proveedores y arquitectura pendientes para fase 2. CRM y mapeo pendientes de la elección del sistema.
 
-Quedan por decidir los campos definitivos, si incluir teléfono corporativo público, las fuentes autorizadas, la política de exportación de pendientes, los límites por búsqueda, el presupuesto inicial y mensual, las plataformas del instalador y la tecnología. También quedan por acordar el CRM, los casos concretos de prueba y los umbrales de aceptación.
+Los requisitos completos y sus umbrales figuran en [FASE-1.md](FASE-1.md).
 
 ## Requisitos funcionales
 
@@ -35,7 +33,7 @@ Quedan por decidir los campos definitivos, si incluir teléfono corporativo púb
 
 ## Datos y exportaciones
 
-El esquema inicial incluye identificador interno, nombre comercial, razón social cuando esté disponible, actividad, sector, dirección, municipio, provincia, código postal, web, estado de verificación y evidencias. La fase 3 concretará qué campos son obligatorios, sus tipos y cómo se representan los valores desconocidos en cada formato. Los datos de contacto se limitan a los datos corporativos públicos que se aprueben.
+El esquema inicial incluye identificador interno, nombre comercial, razón social cuando esté disponible, actividad, sector, dirección, municipio, provincia, código postal, web, estado de verificación y evidencias. La fase 3 especificará los tipos, las reglas de obligatoriedad acordadas y la representación de valores desconocidos en cada formato. Los datos de contacto se limitan a los datos corporativos públicos que se aprueben.
 
 - **Excel XLSX.** Hojas Empresas, Fuentes y Resumen. Códigos postales y, si se aprueban, teléfonos como texto. El contenido recopilado se escribe de forma que Excel lo trate como datos.
 - **CSV.** UTF-8, con columnas, tipos, identificadores y campos obligatorios documentados.

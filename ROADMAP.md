@@ -1,8 +1,10 @@
 # Roadmap del buscador de empresas de construcción
 
-Estado al 25 de noviembre de 2026. La fase 1 está pendiente de aprobación. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
+Estado al 26 de noviembre de 2026. La fase 1 está cerrada. La fase 2 queda pendiente de autorización expresa. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
 
 ## Fase 1. Alcance y criterios de aceptación
+
+Entregada en [FASE-1.md](FASE-1.md). Los acuerdos consolidados figuran en [DECISIONES.md](DECISIONES.md).
 
 - **Trabajo.** Cerrar segmentos, significado de ubicación, fuentes, campos, criterio de correo válido, nivel de detalle del informe y alcance del historial. Usar 20 búsquedas mensuales como referencia y acordar cómo fijar el objetivo de empresas por búsqueda.
 - **Entrega y comprobación.** Requisitos y criterios de aceptación revisados por el usuario. Acordar un caso amplio en una provincia, un nicho en un municipio y un caso con sucursales, homónimos o pocos resultados. Definir qué acredita cada estado del registro.
