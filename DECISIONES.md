@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 26 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 26 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -40,9 +40,18 @@ El esquema inicial incluye identificador interno, nombre comercial, razón socia
 - **JSON.** Esquema versionado que conserva los datos estructurados y su procedencia. Se prepararán ejemplos ficticios para probar la importación.
 - **CRM.** El mapeo se definirá al disponer de un producto y su especificación o archivo de muestra. La compatibilidad se confirmará al superar una importación de validación.
 
-## Decisiones técnicas y de publicación pendientes
+## Decisiones de la fase 2
 
-Se consideraron Python con Streamlit para prototipar, Next.js con TypeScript para una web y Tauri para escritorio. La preferencia comunicada orienta el producto a escritorio. La fase 2 decidirá la arquitectura, persistencia, custodia de credenciales, modelo y proveedor de búsqueda. PostgreSQL queda como opción si los requisitos aprobados de persistencia o colaboración lo justifican.
+- Tauri 2 con Rust y React, TypeScript y Vite. Instalador NSIS para Windows 11 x64. Demos en navegador con datos ficticios.
+- SQLite local para el historial. Servicio local por canal privado, con claves en el almacén de credenciales de Windows.
+- OpenAI Responses con GPT-6.1 Terra para descubrir y GPT-6 Luna para extraer y evaluar evidencias. Brave Search más Luna como alternativa sujeta a confirmar los derechos de almacenamiento.
+- Presupuesto recomendado de 5 USD al mes para APIs, con estimación de 2,25 USD por 20 búsquedas. Límites iniciales de 120 segundos, 8 llamadas web y 0,20 USD por búsqueda. Se documentó una prueba con tope propuesto de 2 USD. El coste externo de la fase 2 fue de 0 €.
+- La comparación es documental. La calidad, cobertura, latencia y compatibilidad exacta en una llamada se medirán con el protocolo acordado.
+
+La arquitectura, las fuentes y los cálculos figuran en [FASE-2.md](FASE-2.md).
+
+## Publicación pendiente
+
 
 El repositorio contendrá código, decisiones, esquema, instalación, pruebas y ejemplos ficticios. Las credenciales, los archivos .env con valores reales y los resultados comerciales reales se conservarán fuera del repositorio. El flujo previsto usa ramas de trabajo y pull requests con resumen y evidencias. Podrá proponerse protección de main con comprobaciones y revisión si el plan de GitHub lo permite.
 
