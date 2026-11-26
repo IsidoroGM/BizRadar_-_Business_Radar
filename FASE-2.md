@@ -35,7 +35,7 @@ Escenario base por búsqueda del usuario: 6 operaciones de búsqueda facturables
 
 | Ruta | USD/búsqueda | USD/100 búsquedas | USD/20 al mes | USD/empresa a 7 verificadas |
 |---|---:|---:|---:|---:|
-| OpenAI Terra + Luna | 0,11268 | 11,27 | 2,25 | 0,0161 |
+| OpenAI Terra + Luna | 0,11274 | 11,27 | 2,25 | 0,0161 |
 | Gemini pago dentro de cupo | 0,02496 | 2,50 | 0,50 | 0,0036 |
 | Gemini pago con cupo agotado | 0,12576 | 12,58 | 2,52 | 0,0180 |
 | Claude Haiku 5.5 | 0,07872 | 7,87 | 1,57 | 0,0112 |
