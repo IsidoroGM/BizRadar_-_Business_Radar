@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 25 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 26 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
