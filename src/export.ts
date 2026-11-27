@@ -1,4 +1,5 @@
 import type { Execution, Verified } from './model';
+import { desktop, saveDesktopExport } from './platform';
 
 export type Selection = ReturnType<typeof selection>;
 export const columns = ['id', 'nombre', 'razon_social', 'actividad', 'segmentos', 'correo', 'telefono', 'web', 'estado', 'ubicaciones', 'evidencias'] as const;
@@ -66,6 +67,7 @@ export async function download(data: Selection, format: 'json' | 'csv' | 'xlsx',
   if (!data.empresas.length) throw new Error('Selecciona al menos una empresa verificada.');
   const payload = format === 'json' ? JSON.stringify(data, null, 2) + '\n'
     : format === 'csv' ? csv(data) : await xlsx(data, fictitious);
+  if (desktop) return saveDesktopExport(data.busqueda_id, format, payload);
   const type = { json: 'application/json', csv: 'text/csv;charset=utf-8', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }[format];
   const blob = new Blob([payload], { type });
   const url = URL.createObjectURL(blob);
@@ -76,5 +78,6 @@ export async function download(data: Selection, format: 'json' | 'csv' | 'xlsx',
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
+  return true;
 }
 

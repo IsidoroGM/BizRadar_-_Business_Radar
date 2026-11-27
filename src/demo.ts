@@ -5,7 +5,7 @@ export async function runDemo(query: Query, update: (progress: Progress) => void
   const started = new Date();
   const timer = performance.now();
   const scope = towns.filter(town => query.municipality ? town.code === query.municipality : town.code.startsWith(query.province));
-  const town = scope.find(item => item.code === query.province + '079') ?? scope.find(item => item.name === provinceName(query.province)) ?? scope[0];
+  const town = scope.find(item => item.name === provinceName(query.province)) ?? scope[0];
   const rows: Result[] = [];
   let raw = 0;
   let verified = 0;
@@ -27,7 +27,7 @@ export async function runDemo(query: Query, update: (progress: Progress) => void
       const locations = template.ubicaciones.map((location, i) => ({
         ...location, id: id + '-' + location.id, municipio: municipalities[i].name,
         provincia: provinceName(municipalities[i].code.slice(0, 2)), codigo_ine: municipalities[i].code,
-        codigo_postal: i === 0 ? town.code.slice(0, 2) + '001' : null,
+        codigo_postal: i === 0 ? ({ '28079': '28001', '47186': '47001', '17030': '17761' } as Record<string, string>)[town.code] ?? null : null,
       }));
       const company: Company = {
         ...template, id, estado: state, segmentos: [query.segment], 

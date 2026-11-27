@@ -41,7 +41,7 @@ export type Execution = {
   id: string; query: Query; started: string; ended: string; elapsed: number;
   reason: string; stop: 'objetivo' | 'escasez' | 'limite' | 'fallo';
   issues: string[]; rows: Result[]; raw: number;
-  usage: { searches: number; pages: number; model: number; currency: string; minor: number };
+  usage: { searches: number; accepted?: number; pages: number; model: number; currency: string; minor: number };
   limits: { seconds: number; searches: number; pilot: number };
 };
 export type Progress = { stage: string; raw: number; verified: number; searches: number; pending: number; discarded: number };

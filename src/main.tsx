@@ -14,16 +14,16 @@ const geo = (query: Query) => {
   return [town?.name, provinceName(query.province || town?.code.slice(0, 2) || '')].filter(Boolean).join(' · ');
 };
 
-function Settings({ setError }: { setError: (error: string) => void }) {
+function Settings({ setError, lastRun }: { setError: (error: string) => void; lastRun?: string }) {
   const [status, setStatus] = useState<Billing>();
   const [key, setKey] = useState('');
   const [credits, setCredits] = useState(0);
   const [confirmed, setConfirmed] = useState(false);
-  useEffect(() => { void billing().then(setStatus).catch(error => setError(String(error))); }, [setError]);
+  useEffect(() => { void billing().then(setStatus).catch(error => setError(String(error))); }, [setError, lastRun]);
   return <details className="panel settings">
     <summary>Configurar Brave y Ollama</summary>
     <p>{status?.has_key ? 'Clave guardada en Windows.' : 'Sin clave de Brave en Windows.'}</p>
-    <p>{status?.confirmed ? 'Consultas confirmadas sin gastar: ' + status.remaining : 'Crédito sin confirmar para el día de hoy (UTC).'}</p>
+    <p>{status?.confirmed ? status.remaining + ' consultas disponibles para el piloto.' : 'Crédito sin confirmar para el día de hoy (UTC).'}</p>
     <form onSubmit={event => {
       event.preventDefault();
       void saveBilling(key, credits, confirmed).then(value => { setStatus(value); setKey(''); setConfirmed(false); })
@@ -31,7 +31,7 @@ function Settings({ setError }: { setError: (error: string) => void }) {
     }}>
       <label>Clave de Brave <input type="password" autoComplete="new-password" value={key} onChange={event => setKey(event.target.value)} placeholder="Dejar vacía para conservar la actual" /></label>
       <label>Consultas disponibles con crédito <input type="number" min="0" max="100000" step="1" required value={credits} onChange={event => setCredits(event.target.valueAsNumber)} /></label>
-      <label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> He comprobado el crédito disponible y el prepago de 0 USD en mi cuenta.</label>
+      <label className="check"><input type="checkbox" checked={confirmed} onChange={event => setConfirmed(event.target.checked)} /> He comprobado el crédito disponible, el prepago de 0 USD y que la recarga automática está desactivada.</label>
       <button>Guardar configuración</button>
     </form>
     <p>Usa Qwen3 4B en Ollama local, en 127.0.0.1:11434.</p>
@@ -76,6 +76,7 @@ function Report({ run }: { run: Execution }) {
       <dt>Segmento y zona</dt><dd>{segmentName(run.query.segment)} · {geo(run.query)}</dd>
       <dt>Duración y límites</dt><dd>{(run.elapsed / 1_000).toFixed(2)} s de {run.limits.seconds} s · {run.limits.searches} consultas por ejecución · {run.limits.pilot} en el piloto</dd>
       <dt>Uso</dt><dd>{run.usage.searches} consultas · {run.usage.pages} lecturas · {run.usage.model} llamadas a Ollama</dd>
+      {run.query.mode === 'real' && <><dt>Respuestas de Brave</dt><dd>{run.usage.accepted ?? 0} consultas con respuesta satisfactoria. El panel de Brave refleja el consumo de crédito efectivo.</dd></>}
       <dt>Coste externo</dt><dd>{new Intl.NumberFormat('es-ES', { style: 'currency', currency: run.usage.currency }).format(run.usage.minor / 100)}</dd>
       <dt>Candidaturas</dt><dd>{run.raw} brutas · {report.duplicates} fusionadas · {run.rows.length} únicas</dd>
       <dt>Estados</dt><dd>{report.verificada} verificadas · {report.pendiente} pendientes · {report.descartada} descartadas</dd>
@@ -105,14 +106,18 @@ function App() {
   const validation = match.error || (!query.province && !match.town ? 'Elige una provincia o un municipio.' : '')
     || (!Number.isInteger(query.goal) || query.goal < 1 || query.goal > 2147483647 ? 'Indica un objetivo entero positivo de hasta 2147483647.' : '');
 
-  function show(run: Execution) {
+  function show(run: Execution, restoreFilters = false) {
     setCurrent(run);
     setSelected(new Set());
     setReview(undefined);
     setOpen('');
+    if (restoreFilters) {
+      setQuery(run.query);
+      setTownText(towns.find(item => item.code === run.query.municipality)?.name ?? '');
+    }
   }
   useEffect(() => {
-    void readHistory().then(items => { setHistory(items); if (items[0]) show(items[0]); })
+    void readHistory().then(items => { setHistory(items); if (items[0]) show(items[0], true); })
       .catch(reason => setError('No se pudo abrir el historial. ' + String(reason)));
   }, []);
 
@@ -147,10 +152,10 @@ function App() {
           <form className="panel" onSubmit={submit}>
             <h2>Filtros</h2>
             <fieldset disabled={busy}>
-              <label>Segmento<select value={query.segment} onChange={event => setQuery({ ...query, segment: event.target.value as Query['segment'] })}>
+              <label>Segmento<select aria-label="Segmento" value={query.segment} onChange={event => setQuery({ ...query, segment: event.target.value as Query['segment'] })}>
                 {Object.entries(segments).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>
-              <label>Provincia<select value={query.province} onChange={event => setQuery({ ...query, province: event.target.value })}>
+              <label>Provincia<select aria-label="Provincia" value={query.province} onChange={event => setQuery({ ...query, province: event.target.value })}>
                 <option value="">Cualquiera</option>
                 {Object.entries(provinces).sort((a, b) => a[1].localeCompare(b[1], 'es')).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>
@@ -165,25 +170,23 @@ function App() {
                 }}>{town.name} · {provinceName(town.code.slice(0, 2))} · {town.code}</button>)}
               </div>}
               <label>Objetivo<input type="number" min="1" max="2147483647" step="1" required value={Number.isNaN(query.goal) ? '' : query.goal} onChange={event => setQuery({ ...query, goal: event.target.valueAsNumber })} /></label>
-              {desktop && <label>Modo<select value={query.mode} onChange={event => setQuery({ ...query, mode: event.target.value as Query['mode'] })}>
+              {desktop && <label>Modo<select aria-label="Modo" value={query.mode} onChange={event => setQuery({ ...query, mode: event.target.value as Query['mode'] })}>
                 <option value="demo">Datos ficticios</option><option value="real">Brave y Ollama</option>
               </select></label>}
-              {query.mode === 'demo' && <label>Escenario<select value={query.scenario} onChange={event => setQuery({ ...query, scenario: event.target.value as Query['scenario'] })}>
+              {query.mode === 'demo' && <label>Escenario<select aria-label="Escenario" value={query.scenario} onChange={event => setQuery({ ...query, scenario: event.target.value as Query['scenario'] })}>
                 {Object.entries(scenarios).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>}
               {validation && <p id="validation" className="error" role="status">{validation}</p>}
-              <p className="muted small">Máximo {limits.seconds} s y {limits.searches} consultas por búsqueda. Presupuesto externo de 0 €.</p>
+              <p className="muted small">Máximo {limits.seconds} s y {limits.searches} consultas por búsqueda, y {limits.pilot} consultas en el piloto. Presupuesto externo de 0 €.</p>
               <button className="primary" disabled={!!validation || busy}>Buscar</button>
             </fieldset>
           </form>
-          {desktop && <Settings setError={setError} />}
+          {desktop && <Settings setError={setError} lastRun={current?.id} />}
           <section className="panel history">
             <h2>Historial</h2>
             {!history.length && <p className="muted">Sin búsquedas guardadas.</p>}
             {history.map(run => <button key={run.id} type="button" disabled={busy} aria-current={current?.id === run.id ? 'true' : undefined} onClick={() => {
-              show(run);
-              setQuery(run.query);
-              setTownText(towns.find(item => item.code === run.query.municipality)?.name ?? '');
+              show(run, true);
             }}>
               {segmentName(run.query.segment)} · {geo(run.query)}<small>{time(run.started)} · {run.query.mode === 'demo' ? 'Ficticia' : 'Real'}</small>
             </button>)}

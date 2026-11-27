@@ -30,9 +30,16 @@ export async function runSearch(query: Query, update: (progress: Progress) => vo
   return run;
 }
 
-export function sourceLink(url: string) {
+export async function sourceLink(url: string) {
+  if (!['http:', 'https:'].includes(new URL(url).protocol)) {
+    throw new Error('La fuente debe usar HTTP o HTTPS.');
+  }
   if (desktop) return openUrl(url);
   window.open(url, '_blank', 'noopener,noreferrer');
-  return Promise.resolve();
+}
+
+export function saveDesktopExport(id: string, format: string, payload: string | Uint8Array) {
+  const bytes = typeof payload === 'string' ? new TextEncoder().encode(payload) : payload;
+  return invoke<boolean>('save_export', { id, format, bytes: Array.from(bytes) });
 }
 

@@ -1,0 +1,278 @@
+use chrono::{DateTime, Utc};
+use reqwest::{header, redirect::Policy, Client};
+use scraper::{Html, Selector};
+use std::{net::IpAddr, time::Duration};
+use url::{Host, Url};
+
+const MAX_BYTES: usize = 650_000;
+const MAX_CHARS: usize = 4_000;
+
+pub struct Page {
+    pub url: Url,
+    pub text: String,
+    pub title: String,
+    pub consulted: DateTime<Utc>,
+    pub related: Vec<Url>,
+}
+
+pub fn domain(url: &Url) -> String {
+    url.host_str()
+        .unwrap_or_default()
+        .trim_start_matches("www.")
+        .to_ascii_lowercase()
+}
+
+pub fn public_ip(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            !(matches!(a, 0 | 10 | 127 | 224..=255)
+                || a == 169 && b == 254
+                || a == 172 && (16..=31).contains(&b)
+                || a == 192 && (b == 168 || b == 0 || b == 88 && c == 99)
+                || a == 198 && (b == 18 || b == 19 || b == 51 && c == 100)
+                || a == 100 && (64..=127).contains(&b)
+                || a == 203 && b == 0 && c == 113)
+        }
+        IpAddr::V6(ip) => {
+            let [first, second, ..] = ip.segments();
+            (first & 0xe000) == 0x2000
+                && first != 0x2002
+                && !(first == 0x2001 && (second < 0x0200 || second == 0x0db8))
+                && first != 0x3fff
+        }
+    }
+}
+
+pub fn supported(url: &Url) -> bool {
+    matches!(url.scheme(), "http" | "https")
+        && matches!(url.host(), Some(Host::Domain(host)) if host.contains('.'))
+        && url.username().is_empty()
+        && url.password().is_none()
+        && url.port().is_none()
+}
+
+pub fn clean_url(mut url: Url) -> Url {
+    url.set_fragment(None);
+    url
+}
+
+pub async fn read(
+    mut url: Url,
+    requests: &mut u32,
+    max_requests: u32,
+) -> Result<Page, &'static str> {
+    for _ in 0..=3 {
+        if !supported(&url) {
+            return Err("URL pública HTTP(S) no admitida");
+        }
+        let host = url.host_str().ok_or("Dirección sin dominio")?;
+        let port = url.port_or_known_default().ok_or("Puerto desconocido")?;
+        let addresses: Vec<_> = tokio::time::timeout(
+            Duration::from_secs(3),
+            tokio::net::lookup_host((host, port)),
+        )
+        .await
+        .map_err(|_| "Tiempo de resolución agotado")?
+        .map_err(|_| "Dominio sin respuesta")?
+        .collect();
+        if addresses.is_empty() || !addresses.iter().all(|item| public_ip(item.ip())) {
+            return Err("Dirección de red no pública");
+        }
+        let client = Client::builder()
+            .no_proxy()
+            .redirect(Policy::none())
+            .timeout(Duration::from_secs(7))
+            .resolve_to_addrs(host, &addresses)
+            .user_agent("BuscadorEmpresas/0.4 (lectura de fuentes públicas)")
+            .build()
+            .map_err(|_| "No se pudo preparar la lectura web")?;
+        if *requests >= max_requests {
+            return Err("Límite de lecturas web alcanzado");
+        }
+        *requests += 1;
+        let mut response = client
+            .get(url.clone())
+            .send()
+            .await
+            .map_err(|_| "No respondió la página")?;
+        if response.status().is_redirection() {
+            let target = response
+                .headers()
+                .get(header::LOCATION)
+                .and_then(|item| item.to_str().ok())
+                .ok_or("Redirección sin destino")?;
+            let next = url.join(target).map_err(|_| "Redirección inválida")?;
+            if url.scheme() == "https" && next.scheme() != "https" {
+                return Err("Redirección insegura");
+            }
+            url = clean_url(next);
+            continue;
+        }
+        if !response.status().is_success() {
+            return Err("La página original devolvió un error");
+        }
+        let kind = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|item| item.to_str().ok())
+            .unwrap_or("");
+        if !kind.starts_with("text/html") && !kind.starts_with("application/xhtml+xml") {
+            return Err("Fuente original sin HTML legible");
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|_| "Lectura incompleta")? {
+            let left = MAX_BYTES - bytes.len();
+            bytes.extend_from_slice(&chunk[..chunk.len().min(left)]);
+            if bytes.len() == MAX_BYTES {
+                break;
+            }
+        }
+        return extract(url, &String::from_utf8_lossy(&bytes));
+    }
+    Err("Demasiadas redirecciones")
+}
+
+fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
+    let document = Html::parse_document(html);
+    let select = |pattern: &str| Selector::parse(pattern).expect("Selector fijo válido");
+    let body_selector = select("body");
+    let body = document
+        .select(&body_selector)
+        .next()
+        .ok_or("Página sin cuerpo")?;
+    let title = document
+        .select(&select("title"))
+        .next()
+        .map(|item| item.text().collect::<String>())
+        .unwrap_or_default();
+    let mut text = String::new();
+    for node in body.descendants() {
+        if text.chars().count() >= MAX_CHARS {
+            break;
+        }
+        if std::iter::once(node).chain(node.ancestors()).any(|parent| {
+            parent.value().as_element().is_some_and(|element| {
+                matches!(
+                    element.name(),
+                    "script" | "style" | "noscript" | "template" | "svg" | "iframe"
+                ) || element.attr("hidden").is_some()
+                    || element.attr("aria-hidden") == Some("true")
+                    || element.attr("style").is_some_and(|value| {
+                        let style: String = value
+                            .to_ascii_lowercase()
+                            .chars()
+                            .filter(|char| !char.is_ascii_whitespace())
+                            .collect();
+                        style.contains("display:none") || style.contains("visibility:hidden")
+                    })
+            })
+        }) {
+            continue;
+        }
+        if let Some(value) = node.value().as_text() {
+            let part = value.split_whitespace().collect::<Vec<_>>().join(" ");
+            if !part.is_empty() {
+                if !text.is_empty() {
+                    text.push(' ');
+                }
+                text.extend(part.chars().take(MAX_CHARS - text.chars().count()));
+            }
+        } else if let Some(email) = node
+            .value()
+            .as_element()
+            .and_then(|el| (el.name() == "a").then(|| el.attr("href")).flatten())
+            .and_then(|value| value.strip_prefix("mailto:"))
+        {
+            let email = email.split('?').next().unwrap_or_default();
+            text.extend(
+                format!(" {email}")
+                    .chars()
+                    .take(MAX_CHARS - text.chars().count()),
+            );
+        }
+    }
+    if text.is_empty() {
+        return Err("Página sin texto público legible");
+    }
+    let mut related = document
+        .select(&select("a[href]"))
+        .filter_map(|item| {
+            let target = clean_url(url.join(item.value().attr("href")?).ok()?);
+            (supported(&target) && domain(&target) == domain(&url) && target != url)
+                .then_some(target)
+        })
+        .filter_map(|target| {
+            let path = target.path().to_ascii_lowercase();
+            let priority = if ["contact", "delegacion", "ubicacion", "tienda"]
+                .iter()
+                .any(|word| path.contains(word))
+            {
+                0
+            } else if ["servicio", "actividad", "especialidad"]
+                .iter()
+                .any(|word| path.contains(word))
+            {
+                1
+            } else if ["aviso-legal", "legal", "empresa", "nosotros", "quienes"]
+                .iter()
+                .any(|word| path.contains(word))
+            {
+                2
+            } else {
+                return None;
+            };
+            Some((priority, target))
+        })
+        .collect::<Vec<_>>();
+    related.sort_by_key(|(priority, _)| *priority);
+    let mut urls = Vec::new();
+    for (_, candidate) in related {
+        if !urls.contains(&candidate) {
+            urls.push(candidate);
+        }
+        if urls.len() == 3 {
+            break;
+        }
+    }
+    Ok(Page {
+        url,
+        text,
+        title,
+        consulted: Utc::now(),
+        related: urls,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_only_bounded_public_html_and_ignores_invisible_contacts() {
+        let url = Url::parse("https://empresa.example/").unwrap();
+        let page = extract(
+            url,
+            concat!(
+                "<title>Empresa de ejemplo</title><body>",
+                "<script>OcultoScript</script><div style='display: none'>OcultoEstilo</div>",
+                "<a hidden href='mailto:oculto@empresa.example'>OcultoEnlace</a>",
+                "<a href='mailto:contacto@empresa.example'>Contacto</a>",
+                "<a href='/servicios'>Servicios</a><a href='http://127.0.0.1/contacto'>Externo</a>",
+                "</body>",
+            ),
+        )
+        .unwrap();
+        assert!(page.text.contains("contacto@empresa.example"));
+        assert!(!page.text.contains("oculto@empresa.example"));
+        assert!(!page.text.contains("Oculto"));
+        assert_eq!(
+            page.related,
+            [Url::parse("https://empresa.example/servicios").unwrap()]
+        );
+        assert!(!public_ip("127.0.0.1".parse().unwrap()));
+        assert!(!public_ip("::1".parse().unwrap()));
+        assert!(!public_ip("192.168.1.2".parse().unwrap()));
+        assert!(public_ip("8.8.8.8".parse().unwrap()));
+    }
+}

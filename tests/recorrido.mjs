@@ -13,7 +13,7 @@ async function start() {
     const browser = await chromium.launch({ channel: 'msedge' });
     const context = await browser.newContext({ acceptDownloads: true });
     const page = await context.newPage();
-    await page.goto(url);
+    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60_000 });
     return { page, close: () => browser.close() };
   }
   const processHandle = spawn(desktop, [], {
@@ -34,7 +34,8 @@ async function start() {
   return { page, close: async () => {
     await browser.close();
     processHandle.kill();
-    await new Promise(resolve => processHandle.exitCode !== null ? resolve() : processHandle.once('exit', resolve));
+    await new Promise(resolve => processHandle.exitCode !== null || processHandle.signalCode !== null
+      ? resolve() : processHandle.once('exit', resolve));
     processes.delete(processHandle);
     await delay(600);
   } };
