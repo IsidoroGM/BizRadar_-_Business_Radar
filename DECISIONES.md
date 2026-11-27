@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 27 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 27 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 se entregó el 27 de noviembre de 2026. El boceto queda pendiente de revisión antes de implementar. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -49,6 +49,13 @@ El esquema inicial incluye identificador interno, nombre comercial, razón socia
 - La comparación es documental. La calidad, cobertura, latencia y validez de la salida local se medirán con el protocolo acordado.
 
 La arquitectura, las fuentes y los cálculos figuran en [FASE-2.md](FASE-2.md).
+
+## Entrega de la fase 3
+
+- Boceto navegable en navegador con datos ficticios, historial local y escenarios de error.
+- Contrato versionado con ejemplos equivalentes Excel, CSV UTF-8 y JSON. Mapeo al CRM pendiente de elegir el sistema.
+
+Detalles y verificaciones en [FASE-3.md](FASE-3.md).
 
 ## Publicación pendiente
 

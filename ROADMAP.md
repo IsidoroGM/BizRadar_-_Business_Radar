@@ -1,6 +1,6 @@
 # Roadmap del buscador de empresas de construcción
 
-Estado al 27 de noviembre de 2026. La fase 1 está cerrada. La fase 2 está cerrada. La fase 3 queda pendiente de autorización expresa. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
+Estado al 27 de noviembre de 2026. La fase 1 está cerrada. La fase 2 está cerrada. La fase 3 está entregada. Se requiere revisar el boceto antes de la implementación. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -19,6 +19,8 @@ Entregada en [FASE-2.md](FASE-2.md). Incluye la arquitectura elegida, comparativ
 - **Coste previsto.** Estimar coste por 100 búsquedas, por empresa válida y para unas 20 búsquedas mensuales, indicando consultas, tokens y reintentos. Proponer una prueba pequeña con los tres casos acordados. Cualquier ejecución con coste requiere autorización previa y un límite aprobado.
 
 ## Fase 3. Boceto, datos y exportaciones
+
+Entregada en [FASE-3.md](FASE-3.md), con boceto navegable, contrato de datos y ejemplos revisados. Coste externo incurrido de 0 €.
 
 - **Trabajo.** Diseñar filtros, progreso, tabla, fuentes, informe, historial y exportación, incluidos los estados vacío, parcial y de error recuperable. Definir campos, evidencias, discrepancias, identificadores, tipos, obligatoriedad y valores desconocidos.
 - **Entrega y comprobación.** Boceto aprobado antes de implementar la interfaz y especificaciones revisables de Excel, CSV UTF-8 y JSON versionado, con ejemplos ficticios. Si se ha elegido CRM, definir el mapeo a partir de su especificación o plantilla.
