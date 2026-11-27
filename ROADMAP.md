@@ -1,6 +1,6 @@
 # Roadmap del buscador de empresas de construcción
 
-Estado al 26 de noviembre de 2026. La fase 1 está cerrada. La fase 2 está cerrada. La fase 3 queda pendiente de autorización expresa. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
+Estado al 27 de noviembre de 2026. La fase 1 está cerrada. La fase 2 está cerrada. La fase 3 queda pendiente de autorización expresa. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -12,7 +12,7 @@ Entregada en [FASE-1.md](FASE-1.md). Los acuerdos consolidados figuran en [DECIS
 
 ## Fase 2. Arquitectura, proveedores y presupuesto
 
-Entregada en [FASE-2.md](FASE-2.md). Incluye la arquitectura elegida, comparativa, presupuesto y protocolo de prueba. Coste externo incurrido de 0 €. Las mediciones quedan pendientes de la integración.
+Entregada en [FASE-2.md](FASE-2.md). Incluye la arquitectura elegida, comparativa, presupuesto y protocolo de prueba. Elección revisada el 27 de noviembre. Brave Search con créditos y Qwen3 4B local, con presupuesto externo de 0 €. Las mediciones quedan pendientes del piloto.
 
 - **Trabajo.** Elegir tecnología de escritorio, vía para las demos, persistencia y custodia de claves. Consultar documentación oficial actualizada y comparar modelos gratuitos adecuados, OpenAI Responses API con búsqueda web, Gemini con Google Search, Claude con búsqueda web y búsqueda independiente con un modelo de extracción, validación e informe.
 - **Entrega y comprobación.** Comparativa para descubrimiento y para evaluación de evidencias e informe. Registrar fecha de consulta, identificadores exactos, disponibilidad, calidad esperada en español, citas, procedencia, formato estructurado, límites, latencia y tarifas. Comprobar si búsqueda y esquema se pueden combinar en una llamada y el impacto de usar dos. Revisar condiciones de almacenamiento y exportación. Recomendar una opción para el MVP y una alternativa con la evidencia disponible.

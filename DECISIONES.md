@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 26 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 27 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 queda pendiente de autorización expresa. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -44,9 +44,9 @@ El esquema inicial incluye identificador interno, nombre comercial, razón socia
 
 - Tauri 2 con Rust y React, TypeScript y Vite. Instalador NSIS para Windows 11 x64. Demos en navegador con datos ficticios.
 - SQLite local para el historial. Servicio local por canal privado, con claves en el almacén de credenciales de Windows.
-- OpenAI Responses con GPT-6.1 Terra para descubrir y GPT-6 Luna para extraer y evaluar evidencias. Brave Search más Luna como alternativa sujeta a confirmar los derechos de almacenamiento.
-- Presupuesto recomendado de 5 USD al mes para APIs, con estimación de 2,25 USD por 20 búsquedas. Límites iniciales de 120 segundos, 8 llamadas web y 0,20 USD por búsqueda. Se documentó una prueba con tope propuesto de 2 USD. El coste externo de la fase 2 fue de 0 €.
-- La comparación es documental. La calidad, cobertura, latencia y compatibilidad exacta en una llamada se medirán con el protocolo acordado.
+- Elección revisada el 27 de noviembre de 2026. Brave Search con crédito mensual para descubrir y Qwen3 4B con Ollama local para extraer y evaluar. Conservar evidencias de las páginas originales. OpenAI queda como referencia de pago.
+- Presupuesto externo de 0 € para el piloto y la operación inicial. Límites iniciales de 120 segundos y 8 peticiones a Brave por búsqueda. Piloto de los tres casos con un máximo de 32 peticiones y prepago de 0 USD.
+- La comparación es documental. La calidad, cobertura, latencia y validez de la salida local se medirán con el protocolo acordado.
 
 La arquitectura, las fuentes y los cálculos figuran en [FASE-2.md](FASE-2.md).
 
