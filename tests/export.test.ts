@@ -26,7 +26,7 @@ test('catálogo INE, homónimos y combinación incompatible', () => {
 test('escenarios ficticios concilian candidatos, estados y objetivo', async () => {
   const base = { segment: 'constructoras-edificios', province: '28', municipality: '', mode: 'demo' } as const;
   const scenarios = [
-    ['normal', 2, 'objetivo', 2],
+    ['normal', 10, 'objetivo', 10],
     ['escaso', 3, 'escasez', 1],
     ['vacio', 3, 'escasez', 0],
     ['parcial', 3, 'fallo', 1],

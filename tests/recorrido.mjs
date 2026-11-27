@@ -4,7 +4,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { chromium } from 'playwright-core';
 
 const desktop = process.argv[2];
-const url = 'http://127.0.0.1:1420';
+const url = process.env.MVP_DEMO_URL ?? 'http://127.0.0.1:1420';
 const debug = 'http://127.0.0.1:9237';
 const processes = new Set();
 

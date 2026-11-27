@@ -5,7 +5,7 @@ use std::{net::IpAddr, time::Duration};
 use url::{Host, Url};
 
 const MAX_BYTES: usize = 650_000;
-const MAX_CHARS: usize = 4_000;
+const MAX_CHARS: usize = 3_000;
 
 pub struct Page {
     pub url: Url,

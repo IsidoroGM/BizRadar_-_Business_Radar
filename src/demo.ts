@@ -15,7 +15,7 @@ export async function runDemo(query: Query, update: (progress: Progress) => void
   };
   const codes = ['normal', 'escaso', 'parcial'];
   await progress('Descubriendo candidatos ficticios');
-  const target = Math.min(query.goal, query.scenario === 'normal' ? 6 : 1);
+  const target = Math.min(query.goal, query.scenario === 'normal' ? 12 : 1);
   if (codes.includes(query.scenario)) {
     raw = target + (query.scenario === 'parcial' || target === query.goal ? 0 : 3);
     await progress('Contrastando actividad, ubicación y correo');

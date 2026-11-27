@@ -28,10 +28,18 @@ struct Site {
     postcode: Option<String>,
 }
 
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Origin {
+    Corporativa,
+    Autorizada,
+    Otra,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Extraction {
-    origin: String,
+    origin: Origin,
     name: Option<Fact>,
     legal_name: Option<Fact>,
     tax_id: Option<Fact>,
@@ -181,8 +189,8 @@ fn corporate_email(value: &str, company_domain: &str) -> bool {
         || (!host.is_empty() && local == company_domain.split('.').next().unwrap_or(""))
 }
 
-fn authorized(origin: &str, pages: &[Page], name: Option<&Fact>) -> bool {
-    if origin == "autorizada" {
+fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
+    if origin == Origin::Autorizada {
         return pages.iter().all(|page| {
             let host = domain(&page.url);
             ["gob.es", "boe.es", "coam.org", "coac.net", "coacyle.com"]
@@ -193,7 +201,7 @@ fn authorized(origin: &str, pages: &[Page], name: Option<&Fact>) -> bool {
     let Some(name) = name else {
         return false;
     };
-    if origin != "corporativa" || pages.is_empty() {
+    if origin != Origin::Corporativa || pages.is_empty() {
         return false;
     }
     let host = domain(&pages[0].url);
@@ -335,16 +343,20 @@ fn matches_segment(kind: &str, activity: &str) -> bool {
     }
 }
 
-pub fn placeholder(url: &Url, title: &str) -> Observation {
-    let host = domain(url);
+pub fn placeholder(url: Option<&Url>, title: &str) -> Observation {
+    let host = url.map(domain).unwrap_or_default();
     Observation {
         row: Row {
             company: Company {
-                id: id("cand", url.as_str()),
-                nombre: if title.is_empty() {
+                id: url
+                    .map(|url| id("cand", url.as_str()))
+                    .unwrap_or_else(|| uuid::Uuid::new_v4().to_string()),
+                nombre: if !title.is_empty() {
+                    title.into()
+                } else if !host.is_empty() {
                     host.clone()
                 } else {
-                    title.into()
+                    "Candidatura sin identificar".into()
                 },
                 razon_social: None,
                 actividad: None,
@@ -372,7 +384,7 @@ pub fn evaluate(
     facts: Extraction,
 ) -> Observation {
     if !authorized(
-        &facts.origin,
+        facts.origin,
         pages,
         facts.name.as_ref().or(facts.legal_name.as_ref()),
     ) {
@@ -438,7 +450,7 @@ pub fn evaluate(
     company.telefono = put(pages, proofs, facts.phone.as_ref(), "telefono", |value| {
         PHONE.is_match(value)
     });
-    if facts.origin == "corporativa" && name.is_some() {
+    if facts.origin == Origin::Corporativa && name.is_some() {
         let page = &pages[0];
         company.web = Some(page.url.origin().ascii_serialization());
         proofs.push(Evidence {
@@ -564,7 +576,7 @@ pub fn merge(entries: &mut Vec<Observation>, incoming: Observation) {
         let corroborated = legal.is_some_and(|(a, b)| normalized(a) == normalized(b))
             && existing.domain == incoming.domain
             && !existing.addresses.is_disjoint(&incoming.addresses);
-        same_tax || corroborated
+        existing.row.company.id == incoming.row.company.id || same_tax || corroborated
     });
     let Some(index) = match_index else {
         entries.push(incoming);
@@ -702,7 +714,7 @@ mod tests {
             "segments":[variant], "email":fact(contact,&format!("Buzón de empresa {contact}")), "phone":null,
             "locations":sites, "conflicts":[], "outside_segment":null,
         });
-        (placeholder(&url, name), vec![page], data)
+        (placeholder(Some(&url), name), vec![page], data)
     }
 
     #[test]
