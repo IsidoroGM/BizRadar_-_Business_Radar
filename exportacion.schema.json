@@ -1,0 +1,217 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Selección de empresas verificadas v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "busqueda_id",
+    "exportado_en",
+    "empresas"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0.0"
+    },
+    "busqueda_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "exportado_en": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "empresas": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "nombre",
+          "razon_social",
+          "actividad",
+          "segmentos",
+          "correo",
+          "telefono",
+          "web",
+          "estado",
+          "ubicaciones",
+          "evidencias"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "nombre": {
+            "type": "string",
+            "minLength": 1
+          },
+          "razon_social": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "actividad": {
+            "type": "string",
+            "minLength": 1
+          },
+          "segmentos": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "correo": {
+            "type": "string",
+            "format": "email"
+          },
+          "telefono": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "web": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "uri"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "estado": {
+            "const": "verificada"
+          },
+          "ubicaciones": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "tipo",
+                "direccion",
+                "municipio",
+                "provincia",
+                "codigo_ine",
+                "codigo_postal"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "tipo": {
+                  "enum": [
+                    "sede",
+                    "establecimiento",
+                    "sucursal"
+                  ]
+                },
+                "direccion": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "municipio": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "provincia": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "codigo_ine": {
+                  "type": "string",
+                  "pattern": "^[0-9]{5}$"
+                },
+                "codigo_postal": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "pattern": "^[0-9]{5}$"
+                }
+              }
+            }
+          },
+          "evidencias": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "id",
+                "ubicacion_id",
+                "campo",
+                "url",
+                "consultada_en",
+                "detalle"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "ubicacion_id": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
+                },
+                "campo": {
+                  "enum": [
+                    "identidad",
+                    "actividad",
+                    "correo",
+                    "telefono",
+                    "web",
+                    "ubicacion"
+                  ]
+                },
+                "url": {
+                  "type": "string",
+                  "pattern": "^https?://",
+                  "format": "uri"
+                },
+                "consultada_en": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "detalle": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

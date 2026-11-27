@@ -1,0 +1,32 @@
+# Fase 3 · Boceto, datos y exportaciones
+
+El [boceto navegable](boceto/index.html) se abre en un navegador. Simula filtros, progreso, revisión de evidencia, informe, historial y selección. Para comprobar el caso ambiguo, selecciona Cabanes con provincia vacía. Para comprobar una combinación incompatible, selecciona Cabanes con Madrid. El menú Escenario permite ensayar resultados vacíos, parciales y fallos recuperables. El historial usa el almacenamiento local del navegador cuando está disponible. Las descargas del boceto enlazan los tres ejemplos fijos de este documento.
+
+## Datos persistentes
+
+| Entidad | Campos y reglas |
+|---|---|
+| Búsqueda | ID opaco, segmento, al menos un filtro geográfico oficial, objetivo entero positivo, límites aplicados, fecha UTC de inicio y cierre, estado y motivo de parada. Registrar duración en ms, consultas, lecturas y llamadas al modelo como enteros no negativos, y consumo externo con moneda y unidades menores. |
+| Empresa | ID interno estable, nombre comercial o razón social. En la exportación el nombre de presentación usa el comercial si existe y la razón social en su defecto. Actividad textual, segmentos como lista de claves del catálogo, correo, teléfono y web. Domicilio de contacto privado excluido. |
+| Ubicación | ID, empresa, tipo sede/establecimiento/sucursal, dirección, municipio, provincia, código INE de cinco dígitos y código postal opcional de cinco dígitos. Conservar las ubicaciones acreditadas pertinentes al filtro. |
+| Evidencia | ID, empresa, ubicación cuando el dato es geográfico, campo, URL HTTP(S) de la fuente original, fecha UTC y extracto breve o descripción de procedencia. Puede haber varias evidencias por campo. |
+| Resultado de ejecución | Búsqueda, empresa, estado verificada/pendiente/descartada, motivo si no está verificada y copia de los datos y evidencias observados. Registrar discrepancias por campo, posibles valores y evidencias, con resolución cuando exista. |
+| Informe | Candidatas brutas, duplicadas fusionadas, empresas únicas y recuento por estado. Desgloses por segmento y zona, incidencias, fuentes, diferencia frente al objetivo y razón de parada. Derivar los recuentos de la ejecución guardada. |
+
+Identificadores no vacíos y únicos en su ámbito. Una ejecución nueva guarda su propia instantánea. El mismo ID empresarial puede aparecer en búsquedas distintas. Las evidencias ligadas a una ubicación deben referirse a una ubicación de la empresa correspondiente. Una empresa verificada tiene al menos una ubicación física que cumple el filtro, correo corporativo público con formato válido y evidencia para identidad, actividad, correo y cada ubicación incluida. Los opcionales poblados también requieren procedencia. Un indicio insuficiente o discrepancia material deja el registro pendiente. Se registra la entregabilidad como no comprobada. Los valores desconocidos se guardan como nulos y se muestran como «Sin dato».
+
+## Contrato de exportación v1
+
+Exportar una fila por empresa verificada seleccionada e incluir sus ubicaciones y evidencias. Avisar antes de exportar si la selección contiene registros excluidos y bloquear la descarga si no queda ninguna empresa. Todos los formatos incluyen versión, ID de búsqueda y fecha UTC de exportación. Emitir UTF-8 en los formatos de texto y conservar los identificadores literalmente.
+
+- **JSON**. Objeto raíz con metadatos y empresas. El [esquema](exportacion.schema.json) usa JSON Schema 2020-12. Validar formatos de fecha, correo y URI y comprobar unicidad, integridad referencial y evidencias obligatorias en el servicio. Los opcionales desconocidos se representan con null.
+- **CSV**. UTF-8 sin BOM, delimitador coma y fin de fila CRLF. Cabecera fija: version, busqueda_id, exportado_en, id, nombre, razon_social, actividad, segmentos, correo, telefono, web, estado, ubicaciones, evidencias. Campos de lista como JSON compacto en una celda. Escapar comillas duplicándolas y entrecomillar campos. Los nulos escalares son celdas vacías. Para importar, tipar identificadores, códigos y teléfonos como texto. En campos textuales de origen externo, anteponer un apóstrofo de transporte si empiezan por apóstrofo o, tras espacios y controles iniciales, por igual, más, menos o arroba, o si empiezan por tabulador, CR o LF. El lector del contrato revierte un apóstrofo inicial en esos campos. Los elementos estructurados se leen con un parser JSON y no se evalúan como fórmulas.
+- **XLSX**. Empresas contiene identificadores, datos de empresa y ubicaciones como JSON. La dirección, municipio, provincia, código INE y código postal de la primera ubicación pertinente se muestran además en columnas de lectura. Fuentes contiene una fila por evidencia con IDs de empresa y ubicación. Resumen contiene versión, búsqueda, fecha, cantidad exportada y naturaleza ficticia del ejemplo. Escribir textos externos como celdas de texto, incluidos los comienzos con igual, más, menos y arroba. Códigos y teléfonos se conservan como texto y un valor desconocido se deja vacío.
+
+Los [ejemplos CSV](ejemplos/seleccion.csv), [JSON](ejemplos/seleccion.json) y [XLSX](ejemplos/seleccion.xlsx) tienen una misma empresa ficticia, sede, sucursal y siete evidencias. Incluyen un código postal desconocido, un teléfono con prefijo más y un texto de prueba que empieza por igual. Los dominios de ejemplo no representan empresas reales. El mapeo e importación a CRM quedan pendientes de que se elija el sistema.
+
+## Comprobación y alcance
+
+Revisar en el boceto una búsqueda provincial, desambiguación, incompatibilidad, estado parcial, reintento, reapertura de historial y selección habilitada únicamente para verificadas. Comprobar que el JSON satisface el esquema y que CSV y Excel recuperan los datos y las referencias de la misma empresa. La aplicación instalable y el proceso dinámico de exportación corresponden a fase 4. La prueba con fuentes reales y la aceptación formal siguen el protocolo acordado.
+
+El recorrido se verificó en Edge con búsqueda, selección de verificadas, evidencia, desambiguación, incompatibilidad, estados vacío y parcial, fallo, reintento y recuperación tras recargar. Se comprobó el ejemplo JSON contra las reglas del esquema aplicables, se leyó el CSV y se reabrió el XLSX con un lector de archivos. Se cotejaron campos, ubicaciones y evidencias, y se comprobó que el texto que empieza por igual se guarda como texto. La apertura en Excel de escritorio se comprobará en la aceptación del MVP.
