@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Buscador de empresas",
+  "productName": "BizRadar - Business Radar",
   "version": "0.4.0",
   "identifier": "es.buscadorempresas.desktop",
   "build": {
@@ -10,7 +10,7 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "windows": [{ "title": "Buscador de empresas", "width": 1180, "height": 830, "minWidth": 720, "minHeight": 570 }],
+    "windows": [{ "title": "BizRadar - Business Radar", "width": 1180, "height": 830, "minWidth": 720, "minHeight": 570 }],
     "security": {
       "csp": "default-src 'self'; connect-src ipc: http://ipc.localhost; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'",
       "devCsp": "default-src 'self'; connect-src ipc: http://ipc.localhost ws://127.0.0.1:1420; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"

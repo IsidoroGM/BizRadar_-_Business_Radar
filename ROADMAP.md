@@ -1,4 +1,4 @@
-# Roadmap del buscador de empresas de construcción
+# Roadmap de BizRadar
 
 Estado al 27 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 requiere aprobación expresa. Las fases se ordenan por dependencia.
 

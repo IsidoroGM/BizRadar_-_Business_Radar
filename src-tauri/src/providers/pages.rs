@@ -84,7 +84,7 @@ pub async fn read(
             .redirect(Policy::none())
             .timeout(Duration::from_secs(7))
             .resolve_to_addrs(host, &addresses)
-            .user_agent("BuscadorEmpresas/0.4 (lectura de fuentes públicas)")
+            .user_agent("BizRadar/0.4 (lectura de fuentes públicas)")
             .build()
             .map_err(|_| "No se pudo preparar la lectura web")?;
         if *requests >= max_requests {

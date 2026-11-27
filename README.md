@@ -1,4 +1,4 @@
-# Buscador de empresas
+# BizRadar - Business Radar
 
 Aplicación personal para Windows 11 x64. Busca empresas españolas de construcción por actividad y zona, contrasta evidencias y permite exportar las empresas verificadas. Usa el [contrato de la fase 3](FASE-3.md) y conserva el historial en SQLite, en `%LOCALAPPDATA%\es.buscadorempresas.desktop\historial.sqlite3`. La aplicación abre directamente, sin cuenta de usuario.
 
@@ -21,7 +21,7 @@ npm run tauri build -- --bundles nsis --target x86_64-pc-windows-msvc
 Get-ChildItem src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis
 ```
 
-Ejecuta el archivo `*-setup.exe` generado y abre **Buscador de empresas** desde Inicio. La configuración NSIS instala para el usuario actual. El instalador se genera sin firma y Windows puede mostrar un aviso de editor desconocido o SmartScreen según la política del equipo. Comprueba la procedencia y el hash local antes de ejecutar. [Instalador NSIS en Tauri](https://v2.tauri.app/distribute/windows-installer/)
+Ejecuta el archivo `*-setup.exe` generado y abre **BizRadar - Business Radar** desde Inicio. La configuración NSIS instala para el usuario actual. El instalador se genera sin firma y Windows puede mostrar un aviso de editor desconocido o SmartScreen según la política del equipo. Comprueba la procedencia y el hash local antes de ejecutar. [Instalador NSIS en Tauri](https://v2.tauri.app/distribute/windows-installer/)
 
 La demo se inicia con `npm run dev` en [127.0.0.1:1420](http://127.0.0.1:1420/). Para ver la versión compilada, ejecuta `npm run build` y `npm run preview`, y abre [127.0.0.1:4173](http://127.0.0.1:4173/). La demo contiene datos ficticios y usa el almacenamiento del navegador para el historial. El [boceto aprobado](boceto/index.html) sigue disponible como referencia.
 

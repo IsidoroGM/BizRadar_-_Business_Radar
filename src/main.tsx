@@ -144,7 +144,7 @@ function App() {
   };
   const count = current ? stats(current) : undefined;
   return <>
-    <header><div>Buscador de empresas <span>{desktop ? 'Escritorio' : 'Demo en navegador'}</span></div></header>
+    <header><div>BizRadar - Business Radar <span>{desktop ? 'Escritorio' : 'Demo en navegador'}</span></div></header>
     <main>
       <h1>Buscar empresas</h1>
       <p className="muted">Filtra por actividad y ubicación. Revisa la evidencia antes de exportar.</p>

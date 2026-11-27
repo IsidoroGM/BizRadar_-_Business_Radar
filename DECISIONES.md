@@ -1,4 +1,4 @@
-# Decisiones del buscador de empresas de construcción
+# Decisiones de BizRadar
 
 Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre, con autorización para implementar la fase 4. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 

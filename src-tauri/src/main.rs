@@ -122,5 +122,5 @@ fn main() {
             save_export
         ])
         .run(tauri::generate_context!())
-        .expect("No se pudo iniciar Buscador de empresas");
+        .expect("No se pudo iniciar BizRadar - Business Radar");
 }
