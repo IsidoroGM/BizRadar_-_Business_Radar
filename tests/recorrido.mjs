@@ -50,7 +50,10 @@ const search = page => page.getByRole('button', { name: 'Buscar', exact: true })
 try {
   let { page, close } = await start();
   await page.getByRole('heading', { name: 'Buscar empresas' }).waitFor();
+  await page.waitForFunction(() => !document.querySelector('fieldset')?.disabled);
+  if (desktop) await choose(page, 'Modo', 'demo');
   await choose(page, 'Provincia', '');
+  await page.getByLabel('Municipio', { exact: true }).fill('');
   await page.getByLabel('Municipio', { exact: true }).fill('Cabanes');
   await waitText(page, 'Hay varios municipios');
   assert.equal(await search(page).isDisabled(), true);

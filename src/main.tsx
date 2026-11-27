@@ -94,6 +94,7 @@ function App() {
   const [query, setQuery] = useState<Query>({ segment: 'constructoras-edificios', province: '28', municipality: '', goal: 10, mode: 'demo', scenario: 'normal' });
   const [townText, setTownText] = useState('');
   const [history, setHistory] = useState<Execution[]>([]);
+  const [loadingHistory, setLoadingHistory] = useState(true);
   const [current, setCurrent] = useState<Execution>();
   const [selected, setSelected] = useState(new Set<string>());
   const [open, setOpen] = useState('');
@@ -118,7 +119,8 @@ function App() {
   }
   useEffect(() => {
     void readHistory().then(items => { setHistory(items); if (items[0]) show(items[0], true); })
-      .catch(reason => setError('No se pudo abrir el historial. ' + String(reason)));
+      .catch(reason => setError('No se pudo abrir el historial. ' + String(reason)))
+      .finally(() => setLoadingHistory(false));
   }, []);
 
   async function search(runQuery: Query) {
@@ -138,7 +140,7 @@ function App() {
   }
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!validation && !busy) void search({ ...query, municipality: match.town?.code ?? '' });
+    if (!validation && !busy && !loadingHistory) void search({ ...query, municipality: match.town?.code ?? '' });
   };
   const count = current ? stats(current) : undefined;
   return <>
@@ -151,7 +153,7 @@ function App() {
         <aside>
           <form className="panel" onSubmit={submit}>
             <h2>Filtros</h2>
-            <fieldset disabled={busy}>
+            <fieldset disabled={busy || loadingHistory}>
               <label>Segmento<select aria-label="Segmento" value={query.segment} onChange={event => setQuery({ ...query, segment: event.target.value as Query['segment'] })}>
                 {Object.entries(segments).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
               </select></label>
@@ -178,13 +180,14 @@ function App() {
               </select></label>}
               {validation && <p id="validation" className="error" role="status">{validation}</p>}
               <p className="muted small">Máximo {limits.seconds} s y {limits.searches} consultas por búsqueda, y {limits.pilot} consultas en el piloto. Presupuesto externo de 0 €.</p>
-              <button className="primary" disabled={!!validation || busy}>Buscar</button>
+              <button className="primary" disabled={!!validation || busy || loadingHistory}>Buscar</button>
             </fieldset>
           </form>
           {desktop && <Settings setError={setError} lastRun={current?.id} />}
           <section className="panel history">
             <h2>Historial</h2>
-            {!history.length && <p className="muted">Sin búsquedas guardadas.</p>}
+            {loadingHistory && <p className="muted" role="status">Abriendo historial…</p>}
+            {!loadingHistory && !history.length && <p className="muted">Sin búsquedas guardadas.</p>}
             {history.map(run => <button key={run.id} type="button" disabled={busy} aria-current={current?.id === run.id ? 'true' : undefined} onClick={() => {
               show(run, true);
             }}>
