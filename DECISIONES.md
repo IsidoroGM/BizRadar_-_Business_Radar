@@ -1,6 +1,6 @@
 # Decisiones de BizRadar
 
-Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre, con autorización para implementar la fase 4. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre. El MVP se entregó en fase 4 y se aprobó la fase 5 de pruebas. La aceptación de búsquedas reales sigue pendiente del piloto. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -66,6 +66,12 @@ Detalles y verificaciones en [FASE-3.md](FASE-3.md).
 - La misma selección de verificadas se exporta dinámicamente en XLSX, CSV UTF-8 y JSON v1. Sigue pendiente elegir un CRM y validar su mapeo.
 
 La fase 4 se entrega con el instalador NSIS x64 y comprobaciones con datos ficticios en Edge y Windows 11. Qwen3 4B extrajo un correo en una prueba local reducida. Sigue pendiente validar de extremo a extremo el esquema completo y realizar el piloto con Brave una vez confirmado el crédito y configurada la clave. Se registraron cero consultas a Brave y 0 € de coste externo. Instrucciones y resultados en [README.md](README.md) y [FASE-4.md](FASE-4.md).
+
+## Pruebas de la fase 5
+
+- Se comprobó el recorrido instalado con datos ficticios y se validó con Excel el archivo guardado desde el diálogo nativo.
+- Se ajustó el esquema local para exigir nombre, actividad y correo y reconstruir las citas literales en Rust. Qwen3 4B verificó un caso ficticio completo en 71,93 segundos en CPU.
+- Se preparó la muestra manual de Madrid, Valladolid y Cabanes. El piloto real queda pendiente de configurar la clave y confirmar las condiciones de crédito. Se registraron cero consultas a Brave y 0 € de coste externo. El acta de pruebas está en [FASE-5.md](FASE-5.md).
 
 ## Publicación pendiente
 

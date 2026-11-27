@@ -1,6 +1,6 @@
 # Roadmap de BizRadar
 
-Estado al 27 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 requiere aprobación expresa. Las fases se ordenan por dependencia.
+Estado al 27 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. La aceptación de búsquedas reales sigue pendiente del piloto con Brave. Las fases se ordenan por dependencia.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -41,7 +41,9 @@ Se verificaron la demo en Edge, el escritorio instalado, la recuperación del hi
 
 - **Trabajo.** Ejecutar los tres casos acordados desde la aplicación instalada. Medir pertinencia del sector y la zona, exactitud de campos, cobertura frente a una muestra de referencia, duplicados, citas verificables, tiempo y coste. Probar además la persistencia del historial y los estados sin resultados, parciales y de error.
 - **Entrega y comprobación.** Mostrar evidencias de actividad, ubicación y correo según el criterio aprobado. Conciliar los recuentos del informe con los resultados y comprobar que el historial recupera filtros, registros, fuentes e informe. Abrir el Excel y comprobar sus hojas, códigos postales y teléfonos aprobados como texto, así como el tratamiento de valores que puedan parecer fórmulas. Validar CSV y JSON y probar la importación con datos ficticios. Si se ha definido un CRM, validar el mapeo con una importación de muestra.
-- **Coste previsto.** Presentar el presupuesto de pruebas con consumo externo antes de ejecutarlas.
+- **Coste previsto.** 0 €. Se mantienen el máximo de 32 peticiones a Brave durante el piloto y los límites de 8 peticiones y 120 segundos por búsqueda.
+
+La aplicación instalada y el guardado en Excel se comprobaron con datos ficticios. Qwen3 4B verificó un caso ficticio completo. Se preparó la muestra manual de los tres casos y quedaron pendientes las mediciones de Brave. Los resultados constan en [FASE-5.md](FASE-5.md).
 
 ## Fase 6. Publicación en GitHub y despliegue opcional
 

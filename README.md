@@ -82,6 +82,6 @@ Con Qwen3 4B descargado y Ollama local en marcha, este comando prueba la extracc
 cargo test --locked --manifest-path src-tauri/Cargo.toml qwen_local -- --ignored --nocapture
 ```
 
-Con `npm run dev` en otra consola y Edge instalado, `node tests/recorrido.mjs` comprueba el recorrido en el navegador. Con la aplicación de prueba cerrada y una cuenta de Windows de prueba sin clave de Brave, pasa al script la ruta del ejecutable Tauri para probar el recorrido nativo y el reapertura del historial. El script habilita temporalmente la depuración local de WebView2 para su propio proceso.
+Con `npm run dev` en otra consola y Edge instalado, `node tests/recorrido.mjs` comprueba el recorrido en el navegador. Con la aplicación de prueba cerrada, pasa al script la ruta del ejecutable Tauri para probar el recorrido nativo con datos ficticios y la reapertura del historial. En una cuenta de Windows de prueba sin clave de Brave puedes activar esa comprobación adicional con `$env:MVP_TEST_MISSING_BRAVE = '1'`. El script habilita temporalmente la depuración local de WebView2 para su propio proceso.
 
 El catálogo incluye la relación oficial del 1 de enero de 2026 y los cambios de denominación publicados y aplicables hasta el 27 de noviembre de 2026. Se regenera con PowerShell 7 desde la raíz mediante `./scripts/update-ine.ps1`. [Relación municipal del INE](https://www.ine.es/daco/daco42/codmun/diccionario26.xlsx) · [Provincias](https://www.ine.es/daco/daco42/codmun/cod_provincia.htm) · [Modificaciones](https://www.ine.es/daco/daco42/codmun/codmun_anual.htm)
