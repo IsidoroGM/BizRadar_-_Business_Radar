@@ -15,6 +15,8 @@ use url::Url;
 pub struct Fact {
     value: String,
     source: usize,
+    #[schemars(skip)]
+    #[serde(default)]
     quote: String,
 }
 
@@ -40,11 +42,14 @@ enum Origin {
 #[serde(deny_unknown_fields)]
 pub struct Extraction {
     origin: Origin,
+    #[schemars(required)]
     name: Option<Fact>,
     legal_name: Option<Fact>,
     tax_id: Option<Fact>,
+    #[schemars(required)]
     activity: Option<Fact>,
     segments: Vec<String>,
+    #[schemars(required)]
     email: Option<Fact>,
     phone: Option<Fact>,
     locations: Vec<Site>,
@@ -58,6 +63,53 @@ struct Discrepancy {
     field: String,
     first: Fact,
     second: Fact,
+}
+
+impl Fact {
+    fn cite(&mut self, pages: &[Page]) {
+        self.quote.clear();
+        let value = self.value.trim();
+        if !(2..=240).contains(&value.chars().count()) {
+            return;
+        }
+        let Some(page) = pages.get(self.source) else {
+            return;
+        };
+        let Some((before, after)) = page.text.split_once(value) else {
+            return;
+        };
+        let start = before.char_indices().rev().nth(79).map_or(0, |(i, _)| i);
+        self.quote.extend(before[start..].chars());
+        self.quote.push_str(value);
+        let remaining = 420 - self.quote.chars().count();
+        self.quote.extend(after.chars().take(remaining));
+    }
+}
+
+impl Extraction {
+    pub fn cite(&mut self, pages: &[Page]) {
+        for fact in [
+            &mut self.name,
+            &mut self.legal_name,
+            &mut self.tax_id,
+            &mut self.activity,
+            &mut self.email,
+            &mut self.phone,
+            &mut self.outside_segment,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            fact.cite(pages);
+        }
+        for site in &mut self.locations {
+            site.address.cite(pages);
+        }
+        for conflict in &mut self.conflicts {
+            conflict.first.cite(pages);
+            conflict.second.cite(pages);
+        }
+    }
 }
 
 pub struct Observation {
@@ -418,7 +470,7 @@ pub fn evaluate(
             let mut matched = facts
                 .segments
                 .iter()
-                .filter(|key| SEGMENTS.contains_key(*key) && matches_segment(key, &fact.quote))
+                .filter(|key| SEGMENTS.contains_key(*key) && matches_segment(key, &fact.value))
                 .cloned()
                 .collect::<BTreeSet<_>>();
             for (parent, children) in [
@@ -715,6 +767,45 @@ mod tests {
             "locations":sites, "conflicts":[], "outside_segment":null,
         });
         (placeholder(Some(&url), name), vec![page], data)
+    }
+
+    #[test]
+    fn restores_quotes_only_from_the_referenced_original_page() {
+        let schema = serde_json::to_value(schemars::schema_for!(Extraction)).unwrap();
+        for key in ["name", "activity", "email"] {
+            assert!(schema["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry == key));
+            assert!(!schema["properties"][key].to_string().contains("\"null\""));
+        }
+        let page = Page {
+            url: Url::parse("https://fuente.example/contacto").unwrap(),
+            text: format!(
+                "{} Correo corporativo info@fuente.example. {}",
+                "á".repeat(100),
+                "ñ".repeat(500)
+            ),
+            title: "Fuente".into(),
+            consulted: Utc::now(),
+            related: vec![],
+        };
+        let mut fact: Fact = serde_json::from_value(json!({
+            "value": "info@fuente.example", "source": 0, "quote": "Cita inventada"
+        }))
+        .unwrap();
+        fact.cite(std::slice::from_ref(&page));
+        assert!(page.text.contains(&fact.quote));
+        assert_eq!(fact.quote.chars().count(), 420);
+        assert!(evidence(std::slice::from_ref(&page), &fact, "correo", None).is_some());
+        fact.source = 1;
+        fact.cite(std::slice::from_ref(&page));
+        assert!(fact.quote.is_empty());
+        fact.source = 0;
+        fact.value = "info@inventado.example".into();
+        fact.cite(std::slice::from_ref(&page));
+        assert!(fact.quote.is_empty());
     }
 
     #[test]

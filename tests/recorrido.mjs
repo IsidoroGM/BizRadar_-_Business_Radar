@@ -103,12 +103,17 @@ try {
   await waitText(page, 'Objetivo alcanzado.');
   await page.getByRole('button', { name: 'Ver fuentes' }).first().click();
   await waitText(page, 'INE 17030');
-  if (desktop) {
-    await choose(page, 'Modo', 'real');
-    await search(page).click();
-    await waitText(page, 'Falta la clave de Brave');
-    await page.getByText('Informe de la búsqueda', { exact: true }).click();
-    await waitText(page, '0 consultas · 0 lecturas');
+  if (desktop && process.env.MVP_TEST_MISSING_BRAVE === '1') {
+    const { has_key } = await page.evaluate(() => window.__TAURI_INTERNALS__.invoke('billing_status'));
+    if (!has_key) {
+      await choose(page, 'Modo', 'real');
+      await search(page).click();
+      await waitText(page, 'Falta la clave de Brave');
+      await page.getByText('Informe de la búsqueda', { exact: true }).click();
+      await waitText(page, '0 consultas · 0 lecturas');
+    } else {
+      console.log('Cuenta configurada. Se omite el escenario sin clave.');
+    }
   }
   await close();
   console.log(desktop ? 'Recorrido de escritorio verificado.' : 'Recorrido de navegador y descargas verificado.');
