@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buscador de empresas · Boceto</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff1ec;color:#182c24;font:16px system-ui,sans-serif}header{background:#142e25;color:#fff;padding:22px max(24px,calc((100% - 1120px)/2));white-space:nowrap;font-weight:700}header span{margin-left:16px;font-size:13px;color:#c7d8c8;font-weight:400}main{max-width:1168px;margin:auto;padding:32px 24px}h1{font-size:clamp(28px,5vw,46px);margin:0 0 8px;letter-spacing:-.045em}h2{font-size:20px;margin:0 0 14px}p{line-height:1.5}.muted{color:#465a50}.grid{display:grid;grid-template-columns:295px minmax(0,1fr);gap:20px;margin-top:26px}.panel{background:#fff;border:1px solid #d6ded5;border-radius:16px;padding:20px;margin-bottom:16px}form label{display:block;font-weight:650;margin:12px 0}.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}select,input,button,a.button{font:inherit}input:not([type=checkbox]),select{display:block;width:100%;margin-top:5px;border:1px solid #a9bbae;border-radius:8px;padding:8px;color:inherit;background:white}button,a.button{cursor:pointer;border:1px solid #a9bbae;border-radius:8px;padding:8px 12px;color:inherit;background:#fff;text-decoration:none}button.primary{background:#215940;color:#fff;border-color:#215940}button:disabled{opacity:.5;cursor:default}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #3879cb;outline-offset:2px}.actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.table{overflow:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:11px 8px;border-bottom:1px solid #e4eae4}th{font-size:13px;color:#465a50}.state{white-space:nowrap;border-radius:20px;padding:4px 8px;background:#e5f2e9;font-size:13px}.state.pending{background:#fff0ce}details{margin-top:18px}summary{cursor:pointer;font-weight:650}.history button{width:100%;text-align:left;margin-top:6px}#notice{background:#e8f2e9;border-radius:8px;padding:10px 12px}#notice:empty{display:none}dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px}dt{font-weight:650}dd{margin:0}@media(max-width:780px){.grid{grid-template-columns:1fr}}
+</style>
+<header>Buscador de empresas <span>Boceto con datos ficticios</span></header>
+<main>
+<h1>Buscar empresas</h1>
+<p class="muted">Filtra por actividad y ubicación. Revisa la evidencia antes de exportar.</p>
+<div class="grid">
+<aside>
+<form class="panel" id="filters">
+<h2>Filtros</h2>
+<label>Segmento<select name="segmento"><option>Constructoras de edificios</option><option>Impermeabilización</option><option>Distribuidores de materiales</option></select></label>
+<label>Provincia<select name="provincia"><option value="">Cualquiera</option><option selected>Madrid</option><option>Valladolid</option><option>Girona</option><option>Castellón</option></select></label>
+<label>Municipio<select name="municipio"><option value="">Cualquiera</option><option>Madrid</option><option>Valladolid</option><option>Cabanes</option></select></label>
+<div class="pair"><label>Objetivo<input name="objetivo" type="number" min="1" value="10" required></label><label>Escenario<select name="escenario"><option>Normal</option><option>Vacío</option><option>Parcial</option><option>Fallo</option></select></label></div>
+<button class="primary" id="run">Buscar</button>
+</form>
+<section class="panel history"><h2>Historial</h2><div id="history"></div></section>
+</aside>
+<section class="panel" aria-labelledby="heading">
+<h2 id="heading">Resultados</h2>
+<p id="notice" role="status"></p>
+<p id="summary" class="muted"></p>
+<div id="results"></div>
+<div class="actions" id="actions"></div>
+<div id="sources"></div>
+<details id="details"><summary>Informe de la búsqueda</summary><div id="report"></div></details>
+</section>
+</div>
+</main>
+<script>
+const get = id => document.getElementById(id);
+const filters = get('filters');
+const towns = {Madrid:['Madrid'], Valladolid:['Valladolid'], Cabanes:['Girona','Castellón']};
+let history = [];
+let storageAvailable = true;
+try { history = JSON.parse(localStorage.getItem('empresas-boceto-v1') || '[]'); }
+catch { storageAvailable = false; }
+let current;
+let selected = new Set();
+let busy = false;
+
+function demoRows(query) {
+  if (query.escenario === 'Vacío' || query.escenario === 'Fallo') return [];
+  const municipality = query.municipio || ({Madrid:'Madrid',Valladolid:'Valladolid',Girona:'Cabanes',Castellón:'Cabanes'})[query.provincia];
+  const stem = ({'Constructoras de edificios':'Obra Nueva Linde','Impermeabilización':'Sellados Linde','Distribuidores de materiales':'Suministros Linde'})[query.segmento];
+  return [
+    {id:'emp-001', nombre:stem+' (ficticia)', municipio:municipality, estado:'Verificada', nota:'Actividad, dirección y correo acreditados en el ejemplo.'},
+    {id:'emp-002', nombre:stem+' Norte (ficticia)', municipio:municipality, estado:'Pendiente', nota:'Falta correo publicado.'}
+  ];
+}
+
+function element(tag, text) {
+  const item = document.createElement(tag);
+  if (text) item.textContent = text;
+  return item;
+}
+function button(label, handle) {
+  const item = element('button',label);
+  item.type = 'button';
+  item.onclick = handle;
+  return item;
+}
+function show(execution) {
+  current = execution;
+  selected = new Set();
+  const query = execution.query;
+  Object.entries(query).forEach(([key,value]) => { filters.elements[key].value = value; });
+  get('sources').replaceChildren();
+  const verified = execution.rows.filter(row => row.estado === 'Verificada').length;
+  get('summary').textContent = query.segmento + ' · ' + [query.municipio,query.provincia].filter(Boolean).join(', ');
+  const notices = {Normal:'Demostración con pocos resultados.', Vacío:'No hay empresas verificadas para estos filtros.', Parcial:'Resultado parcial. Una fuente simulada dejó de responder.', Fallo:'La fuente simulada no está disponible. Puedes reintentar.'};
+  get('notice').textContent = notices[query.escenario] + (storageAvailable ? '' : ' El historial solo está disponible durante esta sesión.');
+  const holder = get('results');
+  holder.replaceChildren();
+  if (execution.rows.length) {
+    const table = element('table');
+    holder.className = 'table';
+    const header = table.createTHead().insertRow();
+    ['Selección','Empresa','Municipio','Estado','Evidencia'].forEach(label => {
+      const th = element('th',label); th.scope = 'col'; header.append(th);
+    });
+    const body = table.createTBody();
+    execution.rows.forEach(row => {
+      const line = body.insertRow();
+      const choice = element('input');
+      choice.type = 'checkbox';
+      choice.setAttribute('aria-label','Seleccionar '+row.nombre);
+      choice.disabled = row.estado !== 'Verificada';
+      choice.onchange = () => { if (choice.checked) selected.add(row.id); else selected.delete(row.id); renderActions(); };
+      line.insertCell().append(choice);
+      line.insertCell().textContent = row.nombre;
+      line.insertCell().textContent = row.municipio;
+      const badge = element('span',row.estado);
+      badge.className = row.estado === 'Pendiente' ? 'state pending' : 'state';
+      line.insertCell().append(badge);
+      line.insertCell().append(button('Revisar fuente',() => showSource(row)));
+    });
+    holder.append(table);
+  }
+  const report = element('dl');
+  [
+    ['Objetivo',query.objetivo],['Verificadas',verified],['Pendientes',execution.rows.length-verified],
+    ['Candidatas únicas',execution.rows.length],['Duplicadas y descartadas',0],
+    ['Motivo de parada',({Normal:'Fin de datos de demostración',Vacío:'Fuentes de ejemplo agotadas',Parcial:'Límite de revisión tras fallo de fuente',Fallo:'Fuente no disponible'})[query.escenario]]
+  ].forEach(([name,value]) => { report.append(element('dt',name),element('dd',String(value))); });
+  get('report').replaceChildren(report);
+  renderActions();
+}
+
+function showSource(row) {
+  const panel = element('details');
+  panel.open = true;
+  panel.append(element('summary',row.nombre),element('p',row.nota),
+    element('p','Fuente ficticia · https://obra-linde.example/contacto · '+current.fecha.slice(0,10)));
+  get('sources').replaceChildren(panel);
+  panel.querySelector('summary').focus();
+}
+
+function renderActions() {
+  const actions = get('actions');
+  actions.replaceChildren(element('span',selected.size+' seleccionada(s)'));
+  const exportButton = button('Revisar opciones de exportación',() => {
+    const links = element('div');
+    links.className = 'actions';
+    links.append(element('p','La selección sirve para ensayar la decisión. Estas descargas son archivos ficticios de referencia.'));
+    ['xlsx','csv','json'].forEach(ext => {
+      const link = element('a',ext.toUpperCase());
+      link.className = 'button';
+      link.href = '../ejemplos/seleccion.'+ext;
+      link.download = 'seleccion.'+ext;
+      links.append(link);
+    });
+    get('sources').replaceChildren(links);
+    links.querySelector('a').focus();
+  });
+  exportButton.disabled = !selected.size;
+  actions.append(exportButton);
+  if (['Parcial','Fallo'].includes(current.query.escenario)) actions.append(button('Reintentar',() => run({...current.query, escenario:'Normal'})));
+}
+
+function renderHistory() {
+  const list = get('history');
+  list.replaceChildren();
+  if (!history.length) list.append(element('p','Las búsquedas guardadas aparecerán aquí.'));
+  history.forEach(execution => list.append(button(
+    execution.query.segmento+' · '+execution.query.provincia+' · '+execution.query.escenario,() => { if (!busy) show(execution); }
+  )));
+}
+
+function run(query) {
+  if (busy) return;
+  if (!query.provincia && !query.municipio) { get('notice').textContent = 'Elige una provincia o municipio.'; return; }
+  const options = towns[query.municipio];
+  if (options && !query.provincia && options.length > 1) {
+    get('notice').textContent = 'Cabanes puede ser Girona o Castellón. Selecciona la provincia.';
+    filters.elements.provincia.focus();
+    return;
+  }
+  if (options && query.provincia && !options.includes(query.provincia)) {
+    get('notice').textContent = 'El municipio seleccionado no pertenece a esa provincia.';
+    filters.elements.provincia.focus();
+    return;
+  }
+  query.provincia ||= options[0];
+  busy = true;
+  get('run').disabled = true;
+  get('notice').textContent = 'Buscando candidatas…';
+  get('results').replaceChildren(); get('actions').replaceChildren(); get('sources').replaceChildren();
+  get('summary').textContent = ''; get('report').replaceChildren();
+  setTimeout(() => { get('notice').textContent = 'Revisando evidencias…'; },320);
+  setTimeout(() => {
+    const execution = {query, fecha:new Date().toISOString(), rows:demoRows(query)};
+    history.unshift(execution);
+    try { localStorage.setItem('empresas-boceto-v1',JSON.stringify(history)); }
+    catch { storageAvailable = false; }
+    renderHistory(); show(execution);
+    get('run').disabled = false;
+    busy = false;
+  },720);
+}
+
+filters.onsubmit = event => {
+  event.preventDefault();
+  run(Object.fromEntries(new FormData(filters)));
+};
+renderHistory();
+get('notice').textContent = 'Elige los filtros para iniciar la demostración.';
+</script>
+</html>
