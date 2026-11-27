@@ -1,6 +1,6 @@
 # Roadmap del buscador de empresas de construcción
 
-Estado al 27 de noviembre de 2026. La fase 1 está cerrada. La fase 2 está cerrada. La fase 3 está entregada. Se requiere revisar el boceto antes de la implementación. Las seis fases se ordenan por dependencia. Las fechas, el esfuerzo y el presupuesto se concretarán al aprobar su alcance.
+Estado al 27 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 requiere aprobación expresa. Las fases se ordenan por dependencia.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -33,7 +33,9 @@ Entregada en [FASE-3.md](FASE-3.md), con boceto navegable, contrato de datos y e
 3. Completar informe, exportaciones e instalador. Preparar instrucciones reproducibles y ejemplos ficticios.
 
 - **Entrega y comprobación.** Incrementos revisables mediante demos y una versión instalable para recorrer el flujo completo. Cada incremento incluye comprobaciones y limitaciones observadas.
-- **Coste y operaciones.** Presentar cualquier gasto previsto de API, servicios o distribución y las operaciones remotas que deban autorizarse.
+- **Coste y operaciones.** Presupuesto externo de 0 €. Implementación local en `fase-4/mvp`, sin publicación. La prueba real se condiciona a clave de Brave configurada y a confirmar saldo, prepago de 0 USD y recarga automática desactivada.
+
+Se verificaron la demo en Edge, el escritorio instalado, la recuperación del historial y la equivalencia de los tres formatos con datos ficticios. La prueba reducida de Ollama extrajo un correo. Siguen pendientes una verificación satisfactoria del esquema completo y el piloto real de Brave. Los resultados están en [FASE-4.md](FASE-4.md). El [manual](README.md) documenta la compilación, el recorrido y la configuración.
 
 ## Fase 5. Pruebas y aceptación del MVP
 

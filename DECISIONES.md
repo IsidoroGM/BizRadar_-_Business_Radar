@@ -1,6 +1,6 @@
 # Decisiones del buscador de empresas de construcción
 
-Estado del proyecto al 27 de noviembre de 2026. La fase 1 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 2 se cerró el 26 de noviembre de 2026 con las decisiones delegadas por el usuario. La fase 3 se entregó el 27 de noviembre de 2026. El boceto queda pendiente de revisión antes de implementar. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre, con autorización para implementar la fase 4. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -56,6 +56,16 @@ La arquitectura, las fuentes y los cálculos figuran en [FASE-2.md](FASE-2.md).
 - Contrato versionado con ejemplos equivalentes Excel, CSV UTF-8 y JSON. Mapeo al CRM pendiente de elegir el sistema.
 
 Detalles y verificaciones en [FASE-3.md](FASE-3.md).
+
+## Implementación de la fase 4
+
+- Aplicación Tauri 2 para Windows x64, con UI React y TypeScript, ejecución Rust e historial local SQLite. La demo en navegador usa el mismo recorrido con datos ficticios y almacenamiento del navegador.
+- Los filtros usan 8.132 municipios y 52 provincias y ciudades autónomas del INE. El catálogo se obtiene de la edición del 1 de enero de 2026 con las modificaciones de denominación publicadas hasta la fecha de corte.
+- Brave se usa para descubrir candidatos. La acreditación se deriva de citas de páginas originales evaluadas por Qwen3 4B en Ollama local y contrastadas en Rust. El informe se deriva de los resultados guardados. La app exige confirmar el saldo, prepago de 0 USD y recarga desactivada. Los intentos se reservan en SQLite antes de cada petición. La clave se guarda en el Administrador de credenciales de Windows.
+- Los topes de 120 segundos, 8 intentos por ejecución y 32 intentos acumulados para el piloto incluyen los reintentos. La confirmación de saldo caduca al cambiar el día UTC. Las lecturas originales y las evaluaciones tienen topes propios dentro del plazo.
+- La misma selección de verificadas se exporta dinámicamente en XLSX, CSV UTF-8 y JSON v1. Sigue pendiente elegir un CRM y validar su mapeo.
+
+La fase 4 se entrega con el instalador NSIS x64 y comprobaciones con datos ficticios en Edge y Windows 11. Qwen3 4B extrajo un correo en una prueba local reducida. Sigue pendiente validar de extremo a extremo el esquema completo y realizar el piloto con Brave una vez confirmado el crédito y configurada la clave. Se registraron cero consultas a Brave y 0 € de coste externo. Instrucciones y resultados en [README.md](README.md) y [FASE-4.md](FASE-4.md).
 
 ## Publicación pendiente
 
