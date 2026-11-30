@@ -2,7 +2,7 @@
 
 Aplicación personal para Windows 11 x64. Busca empresas españolas de construcción por actividad y zona, contrasta evidencias y permite exportar las empresas verificadas. Usa el [contrato de la fase 3](FASE-3.md) y conserva el historial en SQLite, en `%LOCALAPPDATA%\es.buscadorempresas.desktop\historial.sqlite3`. La aplicación abre directamente, sin cuenta de usuario.
 
-> **Estado del MVP.** El flujo ficticio y la exportación se verificaron en Windows 11 x64. Las tres búsquedas del piloto real finalizaron por el tiempo de evaluación de Ollama. La aceptación de búsquedas reales sigue pendiente. [Resultados de fase 5](FASE-5.md) · [Revisión de fase 6](FASE-6.md)
+> **Estado del MVP.** El flujo ficticio y la exportación se verificaron en Windows 11 x64. La selección de citas por índice verificó dos fichas de Valladolid a partir de copias HTML locales en 110,94 s. Las búsquedas reales ejecutadas quedaron parciales por el tiempo de evaluación de Ollama. La aceptación del flujo real sigue pendiente. [Resultados de fase 5](FASE-5.md) · [Revisión de fase 6](FASE-6.md)
 
 ## Compilar y ejecutar
 
@@ -83,6 +83,8 @@ Con Qwen3 4B descargado y Ollama local en marcha, este comando prueba la extracc
 ```powershell
 cargo test --locked --manifest-path src-tauri/Cargo.toml qwen_local -- --ignored --nocapture
 ```
+
+Para repetir la medida sobre páginas guardadas, asigna a `BIZRADAR_BENCH_HTML` la ruta de un manifiesto JSON local. Contiene al menos dos casos con `label`, `query`, `pages` como pares de URL original y ruta HTML relativa, y `eligible` con el estado verificado esperado. Ejecuta `cargo test --locked --manifest-path src-tauri/Cargo.toml qwen_muestra_local -- --ignored --nocapture`. La prueba usa Ollama en bucle local y un plazo común de 120 s.
 
 Con `npm run dev` en otra consola y Edge instalado, `node tests/recorrido.mjs` comprueba el recorrido en el navegador. Con la aplicación de prueba cerrada, pasa al script la ruta del ejecutable Tauri para probar el recorrido nativo con datos ficticios y la reapertura del historial. En una cuenta de Windows de prueba sin clave de Brave puedes activar esa comprobación adicional con `$env:MVP_TEST_MISSING_BRAVE = '1'`. El script habilita temporalmente la depuración local de WebView2 para su propio proceso.
 

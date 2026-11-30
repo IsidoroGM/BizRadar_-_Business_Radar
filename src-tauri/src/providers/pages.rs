@@ -5,7 +5,7 @@ use std::{net::IpAddr, time::Duration};
 use url::{Host, Url};
 
 const MAX_BYTES: usize = 650_000;
-const MAX_CHARS: usize = 3_000;
+const MAX_CHARS: usize = 24_000;
 
 pub struct Page {
     pub url: Url,
@@ -133,7 +133,21 @@ pub async fn read(
     Err("Demasiadas redirecciones")
 }
 
-fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
+fn append(text: &mut String, part: &str, remaining: &mut usize) {
+    if part.is_empty() || *remaining == 0 {
+        return;
+    }
+    if !text.is_empty() {
+        text.push(' ');
+        *remaining -= 1;
+    }
+    for ch in part.chars().take(*remaining) {
+        text.push(ch);
+        *remaining -= 1;
+    }
+}
+
+pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
     let document = Html::parse_document(html);
     let select = |pattern: &str| Selector::parse(pattern).expect("Selector fijo válido");
     let body_selector = select("body");
@@ -147,8 +161,9 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
         .map(|item| item.text().collect::<String>())
         .unwrap_or_default();
     let mut text = String::new();
+    let mut remaining = MAX_CHARS;
     for node in body.descendants() {
-        if text.chars().count() >= MAX_CHARS {
+        if remaining == 0 {
             break;
         }
         if std::iter::once(node).chain(node.ancestors()).any(|parent| {
@@ -173,10 +188,7 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
         if let Some(value) = node.value().as_text() {
             let part = value.split_whitespace().collect::<Vec<_>>().join(" ");
             if !part.is_empty() {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
-                text.extend(part.chars().take(MAX_CHARS - text.chars().count()));
+                append(&mut text, &part, &mut remaining);
             }
         } else if let Some(email) = node
             .value()
@@ -185,11 +197,7 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
             .and_then(|value| value.strip_prefix("mailto:"))
         {
             let email = email.split('?').next().unwrap_or_default();
-            text.extend(
-                format!(" {email}")
-                    .chars()
-                    .take(MAX_CHARS - text.chars().count()),
-            );
+            append(&mut text, email, &mut remaining);
         }
     }
     if text.is_empty() {

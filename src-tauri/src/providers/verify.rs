@@ -1,4 +1,7 @@
-use super::pages::{domain, Page};
+use super::{
+    excerpts::Excerpt,
+    pages::{domain, Page},
+};
 use crate::domain::{
     names, normalized, Company, Conflict, Evidence, Location, Query, Row, Status, PROVINCES,
     SEGMENTS, TOWNS,
@@ -23,11 +26,29 @@ pub struct Fact {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Site {
-    kind: String,
+    kind: SiteKind,
     address: Fact,
     municipality: String,
     province: String,
     postcode: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum SiteKind {
+    Sede,
+    Sucursal,
+    Establecimiento,
+}
+
+impl SiteKind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Sede => "sede",
+            Self::Sucursal => "sucursal",
+            Self::Establecimiento => "establecimiento",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -53,6 +74,7 @@ pub struct Extraction {
     email: Option<Fact>,
     phone: Option<Fact>,
     locations: Vec<Site>,
+    #[serde(default)]
     conflicts: Vec<Discrepancy>,
     outside_segment: Option<Fact>,
 }
@@ -66,16 +88,26 @@ struct Discrepancy {
 }
 
 impl Fact {
-    fn cite(&mut self, pages: &[Page]) {
+    fn cite(&mut self, excerpts: &[Excerpt<'_>]) {
         self.quote.clear();
         let value = self.value.trim();
         if !(2..=240).contains(&value.chars().count()) {
             return;
         }
-        let Some(page) = pages.get(self.source) else {
-            return;
-        };
-        let Some((before, after)) = page.text.split_once(value) else {
+        let exact = |excerpt: &Excerpt<'_>| excerpt.text.contains(value);
+        let excerpt = excerpts
+            .get(self.source)
+            .filter(|excerpt| exact(excerpt))
+            .or_else(|| {
+                let mut matches = excerpts.iter().filter(|excerpt| exact(excerpt));
+                let first = matches.next()?;
+                matches
+                    .all(|other| other.page == first.page)
+                    .then_some(first)
+            });
+        let Some((excerpt, (before, after))) = excerpt
+            .and_then(|excerpt| excerpt.text.split_once(value).map(|parts| (excerpt, parts)))
+        else {
             return;
         };
         let start = before.char_indices().rev().nth(79).map_or(0, |(i, _)| i);
@@ -83,11 +115,12 @@ impl Fact {
         self.quote.push_str(value);
         let remaining = 420 - self.quote.chars().count();
         self.quote.extend(after.chars().take(remaining));
+        self.source = excerpt.page;
     }
 }
 
 impl Extraction {
-    pub fn cite(&mut self, pages: &[Page]) {
+    pub fn cite(&mut self, excerpts: &[Excerpt<'_>]) {
         for fact in [
             &mut self.name,
             &mut self.legal_name,
@@ -100,14 +133,14 @@ impl Extraction {
         .into_iter()
         .flatten()
         {
-            fact.cite(pages);
+            fact.cite(excerpts);
         }
         for site in &mut self.locations {
-            site.address.cite(pages);
+            site.address.cite(excerpts);
         }
         for conflict in &mut self.conflicts {
-            conflict.first.cite(pages);
-            conflict.second.cite(pages);
+            conflict.first.cite(excerpts);
+            conflict.second.cite(excerpts);
         }
     }
 }
@@ -131,7 +164,7 @@ static PHONE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\+?[0-9][0-9 ()-]{7,
 static TAX: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$"));
 static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
+        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|p º|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
     )
 });
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b[0-9]{1,4}[a-z]?\b|\bs n\b"));
@@ -146,7 +179,7 @@ pub fn id(prefix: &str, key: &str) -> String {
     )
 }
 
-fn has_words(container: &str, words: &str) -> bool {
+pub(super) fn has_words(container: &str, words: &str) -> bool {
     let words = normalized(words);
     !words.is_empty() && format!(" {} ", normalized(container)).contains(&format!(" {words} "))
 }
@@ -200,7 +233,7 @@ fn put(
     Some(value.into())
 }
 
-fn corporate_email(value: &str, company_domain: &str) -> bool {
+pub(super) fn corporate_email(value: &str, company_domain: &str) -> bool {
     let Some((local, host)) = value.rsplit_once('@') else {
         return false;
     };
@@ -256,8 +289,18 @@ fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
     if origin != Origin::Corporativa || pages.is_empty() {
         return false;
     }
-    let host = domain(&pages[0].url);
-    let brand = normalized(&name.value);
+    brand_matches(pages, &name.value)
+        && pages
+            .iter()
+            .all(|page| domain(&page.url) == domain(&pages[0].url))
+}
+
+pub(super) fn brand_matches(pages: &[Page], name: &str) -> bool {
+    let Some(first) = pages.first() else {
+        return false;
+    };
+    let host = domain(&first.url);
+    let brand = normalized(name);
     let significant = brand.split_whitespace().filter(|token| {
         token.len() >= 4
             && ![
@@ -274,9 +317,12 @@ fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
     let compact = brand.replace(' ', "");
     let label = host.split('.').next().unwrap_or("").replace('-', "");
     let named_in_host = label.len() >= 4 && compact.contains(&label);
-    let named_in_title = pages.iter().any(|page| has_words(&page.title, &name.value));
-    (named_in_host || named_in_title && significant.clone().any(|word| label.contains(word)))
-        && pages.iter().all(|page| domain(&page.url) == host)
+    let named_in_title = pages.iter().any(|page| has_words(&page.title, name));
+    named_in_host || named_in_title && significant.clone().any(|word| label.contains(word))
+}
+
+pub(super) fn has_street_address(wording: &str) -> bool {
+    ADDRESS.is_match(wording) && NUMBER.is_match(wording)
 }
 
 fn site(
@@ -288,9 +334,7 @@ fn site(
     let quote = &site.address.quote;
     let address = site.address.value.trim();
     let normalized_address = normalized(address);
-    if !["sede", "establecimiento", "sucursal"].contains(&site.kind.as_str())
-        || !ADDRESS.is_match(&normalized_address)
-        || !NUMBER.is_match(&normalized_address)
+    if !has_street_address(&normalized_address)
         || normalized_address.contains("apartado postal")
         || normalized_address.contains("apartado de correos")
         || !has_words(quote, &site.municipality)
@@ -325,7 +369,7 @@ fn site(
     Some((
         Location {
             id: location_id,
-            tipo: site.kind.clone(),
+            tipo: site.kind.as_str().into(),
             direccion: address.into(),
             municipio: town.clone(),
             provincia: PROVINCES[&code[..2]].clone(),
@@ -337,7 +381,7 @@ fn site(
     ))
 }
 
-fn matches_segment(kind: &str, activity: &str) -> bool {
+pub(super) fn matches_segment(kind: &str, activity: &str) -> bool {
     let wording = normalized(activity);
     let mentions = |pieces: &[&str]| pieces.iter().any(|piece| wording.contains(piece));
     let work = mentions(&[
@@ -780,6 +824,7 @@ mod tests {
                 .any(|entry| entry == key));
             assert!(!schema["properties"][key].to_string().contains("\"null\""));
         }
+        assert!(has_street_address(&normalized("P.º del Prado, 7")));
         let page = Page {
             url: Url::parse("https://fuente.example/contacto").unwrap(),
             text: format!(
@@ -795,16 +840,50 @@ mod tests {
             "value": "info@fuente.example", "source": 0, "quote": "Cita inventada"
         }))
         .unwrap();
-        fact.cite(std::slice::from_ref(&page));
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
         assert!(page.text.contains(&fact.quote));
         assert_eq!(fact.quote.chars().count(), 420);
         assert!(evidence(std::slice::from_ref(&page), &fact, "correo", None).is_some());
         fact.source = 1;
-        fact.cite(std::slice::from_ref(&page));
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
+        assert_eq!(fact.source, 0);
+        assert!(page.text.contains(&fact.quote));
+        fact.source = 2;
+        fact.cite(&[
+            Excerpt {
+                page: 0,
+                text: &page.text,
+            },
+            Excerpt {
+                page: 1,
+                text: &page.text,
+            },
+        ]);
+        assert!(fact.quote.is_empty());
+        fact.source = 0;
+        fact.cite(&[Excerpt {
+            page: 1,
+            text: "Correo corporativo info@fuente.example",
+        }]);
+        assert_eq!(fact.source, 1);
+        fact.source = 0;
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: "Solo otra parte de la página",
+        }]);
         assert!(fact.quote.is_empty());
         fact.source = 0;
         fact.value = "info@inventado.example".into();
-        fact.cite(std::slice::from_ref(&page));
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
         assert!(fact.quote.is_empty());
     }
 
