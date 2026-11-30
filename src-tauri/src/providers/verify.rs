@@ -274,8 +274,11 @@ pub(super) fn corporate_email(value: &str, company_domain: &str) -> bool {
         || (!host.is_empty() && local == company_domain.split('.').next().unwrap_or(""))
 }
 
-fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
-    if origin == Origin::Autorizada {
+fn authorized(facts: &Extraction, pages: &[Page]) -> bool {
+    let Some(first) = pages.first() else {
+        return false;
+    };
+    if facts.origin == Origin::Autorizada {
         return pages.iter().all(|page| {
             let host = domain(&page.url);
             ["gob.es", "boe.es", "coam.org", "coac.net", "coacyle.com"]
@@ -283,16 +286,30 @@ fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
                 .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
         });
     }
-    let Some(name) = name else {
-        return false;
-    };
-    if origin != Origin::Corporativa || pages.is_empty() {
+    let host = domain(&first.url);
+    if pages.iter().any(|page| domain(&page.url) != host) {
         return false;
     }
-    brand_matches(pages, &name.value)
-        && pages
-            .iter()
-            .all(|page| domain(&page.url) == domain(&pages[0].url))
+    let own_mail = facts.email.as_ref().is_some_and(|mail| {
+        let value = mail.value.trim();
+        value
+            .rsplit_once('@')
+            .is_some_and(|(_, target)| target.eq_ignore_ascii_case(&host))
+            && corporate_email(value, &host)
+            && evidence(pages, mail, "correo", None).is_some()
+    });
+    [facts.name.as_ref(), facts.legal_name.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|name| {
+            if evidence(pages, name, "identidad", None).is_none() {
+                return false;
+            }
+            let branded = brand_matches(pages, &name.value);
+            let in_title = pages.iter().any(|page| has_words(&page.title, &name.value));
+            (facts.origin == Origin::Corporativa && branded)
+                || (own_mail && in_title && (facts.origin == Origin::Corporativa || branded))
+        })
 }
 
 pub(super) fn brand_matches(pages: &[Page], name: &str) -> bool {
@@ -479,11 +496,7 @@ pub fn evaluate(
     pages: &[Page],
     facts: Extraction,
 ) -> Observation {
-    if !authorized(
-        facts.origin,
-        pages,
-        facts.name.as_ref().or(facts.legal_name.as_ref()),
-    ) {
+    if !authorized(&facts, pages) {
         entry.row.reason =
             "La procedencia corporativa o autorizada de la fuente no está acreditada.".into();
         return entry;
@@ -811,6 +824,45 @@ mod tests {
             "locations":sites, "conflicts":[], "outside_segment":null,
         });
         (placeholder(Some(&url), name), vec![page], data)
+    }
+
+    #[test]
+    fn accreditation_uses_literal_identity_and_corroborated_mail() {
+        let main = "Carrer Portal 7, Cabanes, Girona 17761";
+        let (_, pages, mut reply) = fixture(
+            "almaterra.example",
+            main,
+            "",
+            "ventas@almaterra.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        reply["origin"] = json!("otra");
+        let accepted = serde_json::from_value(reply.clone()).unwrap();
+        assert!(authorized(&accepted, &pages));
+        reply["name"]["quote"] = json!("Frase ausente sobre Almaterra");
+        assert!(!authorized(&serde_json::from_value(reply).unwrap(), &pages));
+
+        let (_, pages, mut reply) = fixture(
+            "almaterra.example",
+            main,
+            "",
+            "ventas@ajeno.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        reply["origin"] = json!("otra");
+        assert!(!authorized(&serde_json::from_value(reply).unwrap(), &pages));
+
+        let (_, pages, reply) = fixture(
+            "almacen-ejemplo.example",
+            main,
+            "",
+            "ventas@almacen-ejemplo.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        assert!(authorized(&serde_json::from_value(reply).unwrap(), &pages));
     }
 
     #[test]

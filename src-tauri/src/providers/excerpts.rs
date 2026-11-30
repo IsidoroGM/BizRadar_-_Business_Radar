@@ -14,7 +14,7 @@ const LOCATION: usize = 1;
 const ACTIVITY: usize = 2;
 const IDENTITY: usize = 3;
 
-static MAILBOX: LazyLock<Regex> = LazyLock::new(|| {
+pub(super) static MAILBOX: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}\b").unwrap()
 });
 static POSTCODE: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[0-9]{5}\b").unwrap());
@@ -39,6 +39,25 @@ impl Window<'_> {
             || (self.excerpt.page == other.excerpt.page
                 && self.range.start < other.range.end
                 && other.range.start < self.range.end)
+    }
+}
+
+pub fn missing_essentials(excerpts: &[Excerpt<'_>], host: &str) -> Option<&'static str> {
+    let email = excerpts.iter().any(|excerpt| {
+        MAILBOX
+            .find_iter(excerpt.text)
+            .any(|mail| corporate_email(mail.as_str(), host))
+    });
+    let address = excerpts
+        .iter()
+        .any(|excerpt| has_street_address(&normalized(excerpt.text)));
+    match (email, address) {
+        (false, false) => {
+            Some("La fuente leída no acredita correo profesional público ni dirección física.")
+        }
+        (false, true) => Some("La fuente leída no acredita un correo profesional público."),
+        (true, false) => Some("La fuente leída no acredita una dirección física con vía y número."),
+        (true, true) => None,
     }
 }
 
@@ -265,6 +284,19 @@ pub fn select<'a>(query: &Query, pages: &'a [Page]) -> Vec<Excerpt<'a>> {
 mod tests {
     use super::*;
     use url::Url;
+
+    #[test]
+    fn eligibility_requires_literal_mail_and_a_street_number() {
+        let reason = |text| missing_essentials(&[Excerpt { page: 0, text }], "ejemplo.example");
+        assert!(reason("Trabajamos en Valladolid. Teléfono 983 12 34 56.").is_some());
+        assert!(reason("Calle Laguna 18. Teléfono 983 12 34 56.")
+            .unwrap()
+            .contains("correo"));
+        assert!(reason("Contacto contacto@ejemplo.example. Valladolid.")
+            .unwrap()
+            .contains("dirección"));
+        assert!(reason("Calle Laguna 18. Contacto contacto@ejemplo.example.").is_none());
+    }
 
     #[test]
     fn selects_bounded_excerpts_with_late_contact_and_address() {

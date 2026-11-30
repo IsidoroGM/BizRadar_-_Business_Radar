@@ -1,16 +1,17 @@
 use super::{
-    excerpts::Excerpt,
+    excerpts::{Excerpt, MAILBOX},
     pages::{domain, Page},
-    verify::{brand_matches, corporate_email, has_words, matches_segment},
+    verify::{brand_matches, corporate_email, has_street_address, has_words, matches_segment},
 };
-use crate::domain::Query;
+use crate::domain::{normalized, Query, TOWNS};
 use regex::Regex;
 use serde_json::{json, Value};
 use std::sync::LazyLock;
 
-static EMAIL: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?i)[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-z0-9.-]+\.[a-z]{2,63}\b").unwrap()
+static SITE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"(?i)\b(?:calle|carrer|avenida|avda|paseo|p\.\s*[º°]|carretera|pol[ií]gono)\s+[^.!?]{4,115}?\b([0-9]{5})\b").unwrap()
 });
+static POSTAL: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\b[0-9]{5}\b").unwrap());
 static WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"[\p{L}\p{N}]+").unwrap());
 
 #[derive(Clone, Copy)]
@@ -19,10 +20,17 @@ struct Choice<'a> {
     source: usize,
 }
 
+struct SiteChoice<'a> {
+    address: Choice<'a>,
+    postal: &'a str,
+    town: &'static str,
+}
+
 pub struct Choices<'a> {
     names: Vec<Choice<'a>>,
     activities: Vec<Choice<'a>>,
     emails: Vec<Choice<'a>>,
+    sites: Vec<SiteChoice<'a>>,
 }
 
 fn take_unique<'a>(choices: impl IntoIterator<Item = Choice<'a>>, limit: usize) -> Vec<Choice<'a>> {
@@ -49,7 +57,7 @@ impl<'a> Choices<'a> {
         let mut emails = Vec::new();
         for (source, excerpt) in excerpts.iter().enumerate() {
             let words = WORD.find_iter(excerpt.text).collect::<Vec<_>>();
-            let mailboxes = EMAIL.find_iter(excerpt.text).collect::<Vec<_>>();
+            let mailboxes = MAILBOX.find_iter(excerpt.text).collect::<Vec<_>>();
             for (start, word) in words.iter().enumerate() {
                 for end in start..(start + 6).min(words.len()) {
                     let text = &excerpt.text[word.start()..words[end].end()];
@@ -93,17 +101,73 @@ impl<'a> Choices<'a> {
             names: take_unique(names.into_iter().map(|(_, choice)| choice), 3),
             activities: take_unique(activities, 2),
             emails: take_unique(emails, 3),
+            sites: Self::site_options(query, excerpts),
         };
-        (!result.names.is_empty() && !result.activities.is_empty() && !result.emails.is_empty())
-            .then_some(result)
+        let has_choices = !result.sites.is_empty() || result.fields().next().is_some();
+        has_choices.then_some(result)
     }
 
-    fn fields(&self) -> [(&'static str, &[Choice<'a>]); 3] {
+    fn site_options(query: &Query, excerpts: &[Excerpt<'a>]) -> Vec<SiteChoice<'a>> {
+        let Some(town) = TOWNS.get(&query.municipality) else {
+            return Vec::new();
+        };
+        let Some(province) = query.municipality.get(..2) else {
+            return Vec::new();
+        };
+        let mut postcodes = excerpts
+            .iter()
+            .flat_map(|excerpt| POSTAL.find_iter(excerpt.text));
+        let Some(first) = postcodes.next().map(|postal| postal.as_str()) else {
+            return Vec::new();
+        };
+        if !first.starts_with(province) || postcodes.any(|postal| postal.as_str() != first) {
+            return Vec::new();
+        }
+        let mut sites: Vec<SiteChoice<'_>> = Vec::new();
+        for (source, excerpt) in excerpts.iter().enumerate() {
+            for captures in SITE.captures_iter(excerpt.text) {
+                let span = captures.get(0).unwrap();
+                let postal = captures.get(1).unwrap();
+                let address =
+                    excerpt.text[span.start()..postal.start()].trim_end_matches([',', ' ']);
+                let suffix = excerpt.text[postal.end()..].trim_start_matches([',', ' ']);
+                let wording = normalized(address);
+                let town_name = normalized(town);
+                let matches_town = normalized(suffix)
+                    .strip_prefix(&town_name)
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(' '));
+                if matches_town
+                    && has_street_address(&wording)
+                    && !sites
+                        .iter()
+                        .any(|site| normalized(site.address.text) == wording)
+                {
+                    sites.push(SiteChoice {
+                        address: Choice {
+                            text: address,
+                            source,
+                        },
+                        postal: postal.as_str(),
+                        town,
+                    });
+                }
+            }
+        }
+        // Use the complete location schema if more than one address needs to be interpreted.
+        if sites.len() != 1 {
+            return Vec::new();
+        }
+        sites
+    }
+
+    fn fields(&self) -> impl Iterator<Item = (&'static str, &[Choice<'a>])> {
         [
-            ("name", &self.names),
-            ("activity", &self.activities),
-            ("email", &self.emails),
+            ("name", self.names.as_slice()),
+            ("activity", self.activities.as_slice()),
+            ("email", self.emails.as_slice()),
         ]
+        .into_iter()
+        .filter(|(_, choices)| !choices.is_empty())
     }
 
     pub fn payload(&self) -> Value {
@@ -114,6 +178,9 @@ impl<'a> Choices<'a> {
                 json!(choices.iter().map(|choice| choice.text).collect::<Vec<_>>()),
             );
         }
+        if let Some(site) = self.sites.first() {
+            options.insert("locations".into(), json!([site.address.text]));
+        }
         Value::Object(options)
     }
 
@@ -123,6 +190,10 @@ impl<'a> Choices<'a> {
                 "type": "integer",
                 "enum": (-1..choices.len() as i64).collect::<Vec<_>>(),
             });
+        }
+        if !self.sites.is_empty() {
+            schema["properties"]["locations"] =
+                json!({"type":"array","maxItems":1,"items":{"type":"integer","enum":[0]}});
         }
     }
 
@@ -137,6 +208,18 @@ impl<'a> Choices<'a> {
                 json!({"value": choice.text, "source": choice.source})
             };
             fields.insert(field.into(), fact);
+        }
+        if let Some(site) = self.sites.first() {
+            let indices = fields.get("locations")?.as_array()?;
+            let locations = match indices.as_slice() {
+                [] => json!([]),
+                [index] if index.as_i64() == Some(0) => json!([{
+                    "kind":"establecimiento", "address":{"value":site.address.text,"source":site.address.source},
+                    "municipality":site.town,"province":"","postcode":site.postal,
+                }]),
+                _ => return None,
+            };
+            fields.insert("locations".into(), locations);
         }
         Some(())
     }
@@ -168,7 +251,7 @@ mod tests {
                 text: "contacto@selladoslinde.example",
             },
         ];
-        let options = Choices::from_excerpts(&query, &[page], &excerpts).unwrap();
+        let mut options = Choices::from_excerpts(&query, &[page], &excerpts).unwrap();
         let mut reply = json!({"name": 0, "activity": 0, "email": 0});
         assert!(options.resolve(&mut reply).is_some());
         assert_eq!(reply["name"], json!({"value":"Sellados Linde","source":0}));
@@ -186,5 +269,28 @@ mod tests {
         let mut declined = json!({"name":-1, "activity":-1, "email":-1});
         assert!(options.resolve(&mut declined).is_some());
         assert!(declined["name"].is_null());
+        options.activities.clear();
+        assert_eq!(options.fields().count(), 2);
+        let literal = json!({"value":"Aplicamos impermeabilización en cubiertas.", "source":0});
+        let mut reply = json!({"name":0, "activity":literal, "email":0});
+        assert!(options.resolve(&mut reply).is_some());
+        assert_eq!(reply["activity"], literal);
+        let local = [Excerpt {
+            page: 0,
+            text: "Dirección: P.º Arco de Ladrillo, 92, 47008 Valladolid",
+        }];
+        options.sites = Choices::site_options(&query, &local);
+        let mut reply = json!({"name":0,"email":0,"locations":[0]});
+        assert!(options.resolve(&mut reply).is_some());
+        assert_eq!(
+            reply["locations"][0]["address"]["value"],
+            "P.º Arco de Ladrillo, 92"
+        );
+        assert_eq!(reply["locations"][0]["postcode"], "47008");
+        let several = [Excerpt {
+            page: 0,
+            text: "Calle Laguna 18, 47001 Valladolid. Paseo Prado 7, 28001 Madrid.",
+        }];
+        assert!(Choices::site_options(&query, &several).is_empty());
     }
 }

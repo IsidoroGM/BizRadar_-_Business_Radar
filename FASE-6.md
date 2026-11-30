@@ -6,7 +6,7 @@ La rama `fase-6/publicacion` reúne la revisión de BizRadar 0.4.0 para Windows 
 
 - El recorrido instalado se comprobó con datos ficticios en Windows 11 x64. Excel abrió el XLSX guardado desde la aplicación y conservó como texto los códigos postales, los teléfonos y los campos con apariencia de fórmula.
 - Qwen3 4B verificó una ficha ficticia en CPU en 71,93 s. En el piloto real, Brave aceptó tres consultas y los tres casos finalizaron por el tiempo de evaluación local. Quedaron cero empresas verificadas y tres pendientes. [Resultados de fase 5](FASE-5.md)
-- El piloto inicial y la repetición diagnóstica consumieron cuatro de los 32 intentos previstos. BizRadar registró 0 € y quedan 28 intentos en el cupo local. [Presupuesto y protocolo](FASE-2.md)
+- El piloto inicial y las pruebas posteriores consumieron cinco de los 32 intentos previstos. BizRadar registró 0 € y quedan 27 intentos en el cupo local. [Presupuesto y protocolo](FASE-2.md)
 
 ## Latencia de extracción local
 
@@ -56,6 +56,24 @@ BizRadar propone a Ollama citas literales breves de identidad, actividad y corre
 
 La primera evaluación incluyó la carga del modelo en CPU. La salida bajó un 35 % en total. La medida cubre las dos copias HTML guardadas y excluye descubrimiento y descarga. Se realizaron cero consultas a Brave y el flujo real mantiene pendiente la aceptación.
 
+## Prueba real de Valladolid con el ejecutable candidato
+
+Con autorización del usuario y el crédito diario confirmado en BizRadar, se ejecutó una búsqueda desde el binario de producción con selección de citas por índice. El filtro fue impermeabilización en Valladolid (INE 47186) con objetivo de cinco fichas. El historial conservó el informe parcial al llegar al límite de 120 s.
+
+| Tiempo total | Intentos y respuestas de Brave | Lecturas | Evaluaciones iniciadas | Verificadas | Pendientes | Coincidencias con la muestra |
+|---:|---|---:|---:|---:|---:|---:|
+| 120,01 s | 1 intento, 1 respuesta aceptada | 9 | 2 | 0 | 2 | 0 de 4 |
+
+Ollama respondió a la primera evaluación en unos 70 s. El verificador dejó la candidata pendiente porque la procedencia corporativa o autorizada quedó sin acreditar. La segunda evaluación seguía en curso al alcanzar el plazo total. SQLite registró cero fichas verificadas, 0 € y 27 intentos en el cupo local.
+
+## Acreditación de fuentes y latencia
+
+Se identificaron ambas fuentes del historial a partir del identificador de su URL. La primera se revisó con la página principal y las páginas de contacto, aviso legal y privacidad disponibles. Los fragmentos no acreditaban correo profesional público. La segunda URL era un listado comercial.
+
+BizRadar conserva como pendientes los listados de Habitissimo bajo la ruta de empresas y las candidatas cuyos fragmentos carecen de correo profesional o dirección física. Estas comprobaciones se hacen antes de la evaluación de la candidata en Ollama. La acreditación de una web propia exige identidad literal y puede corroborarse con un correo público del mismo dominio. Los índices se aplican a los campos con opciones, incluidos los casos con opciones parciales.
+
+La lectura inicial tiene un máximo de 8 s. Las páginas relacionadas comparten otros 8 s. Ollama carga el modelo y las instrucciones comunes en paralelo con el descubrimiento. Se mantienen los 120 s globales y los topes de consultas del piloto.
+
 ## Compilación local
 
 Usa la consola x64 de Visual Studio con los prerrequisitos del manual. Los archivos de bloqueo fijan las dependencias de Node.js y Rust. El instalador de referencia ya se instaló y probó en el equipo de desarrollo. [Manual de compilación y uso](README.md)
@@ -79,5 +97,5 @@ Se comparten el código, el catálogo del INE, los documentos, el esquema y las 
 
 1. Revisar el diff de la rama `fase-6/publicacion`, el resultado de las pruebas y la huella del instalador de Windows x64. [Pull request en borrador](https://github.com/IsidoroGM/BizRadar_-_Business_Radar/pull/1)
 2. La prueba de instalación, historial y exportación en otro equipo Windows x64 queda aplazada por decisión del usuario. La compatibilidad en ese entorno queda por comprobar. [Manual de compilación y uso](README.md)
-3. Tras autorizar una nueva ronda real, confirmar el crédito del día, prepago de 0 USD y recarga automática desactivada. Empezar por Valladolid desde el ejecutable candidato en el equipo de desarrollo, con hasta 8 intentos y 120 s. Registrar tiempo, intentos, lecturas, evaluaciones, fichas verificadas y coincidencias con las cuatro referencias. El piloto usó su repetición diagnóstica y dispone de 28 intentos dentro del cupo local. [Protocolo y presupuesto](FASE-2.md) · [Casos y umbrales](FASE-5.md)
-4. Revisar el informe de Valladolid antes de decidir si conviene ampliar la ronda a Madrid y Cabanes. Aplicar los umbrales de cobertura acordados para cerrar la aceptación del flujo real. La fusión, la publicación del instalador como versión de GitHub y el despliegue tienen autorizaciones independientes.
+3. La búsqueda autorizada de Valladolid terminó con cero coincidencias de cuatro y dos candidatas pendientes. El informe está guardado en el historial. [Protocolo y presupuesto](FASE-2.md) · [Casos y umbrales](FASE-5.md)
+4. Comprobar en una búsqueda real autorizada los filtros de procedencia y la precarga aplicados tras ese ensayo, antes de ampliar la ronda a Madrid y Cabanes. Aplicar los umbrales de cobertura acordados para cerrar la aceptación del flujo real. La fusión, la publicación del instalador como versión de GitHub y el despliegue tienen autorizaciones independientes.

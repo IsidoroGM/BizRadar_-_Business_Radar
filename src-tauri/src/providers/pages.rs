@@ -52,6 +52,11 @@ pub fn supported(url: &Url) -> bool {
         && url.port().is_none()
 }
 
+pub fn directory_listing(url: &Url) -> bool {
+    domain(url) == "habitissimo.es"
+        && url.path_segments().and_then(|mut segments| segments.next()) == Some("empresas")
+}
+
 pub fn clean_url(mut url: Url) -> Url {
     url.set_fragment(None);
     url
