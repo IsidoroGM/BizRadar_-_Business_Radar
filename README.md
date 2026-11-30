@@ -2,6 +2,8 @@
 
 Aplicación personal para Windows 11 x64. Busca empresas españolas de construcción por actividad y zona, contrasta evidencias y permite exportar las empresas verificadas. Usa el [contrato de la fase 3](FASE-3.md) y conserva el historial en SQLite, en `%LOCALAPPDATA%\es.buscadorempresas.desktop\historial.sqlite3`. La aplicación abre directamente, sin cuenta de usuario.
 
+> **Estado del MVP.** El flujo ficticio y la exportación se verificaron en Windows 11 x64. Las tres búsquedas del piloto real finalizaron por el tiempo de evaluación de Ollama. La aceptación de búsquedas reales sigue pendiente. [Resultados de fase 5](FASE-5.md) · [Revisión de fase 6](FASE-6.md)
+
 ## Compilar y ejecutar
 
 Instala Node.js LTS con npm, Rust estable para `x86_64-pc-windows-msvc`, Microsoft C++ Build Tools con **Desarrollo para el escritorio con C++** y un SDK de Windows. Windows 11 normalmente incluye WebView2. Abre una consola **x64 Native Tools Command Prompt** o una consola donde Visual Studio esté disponible para Rust. [Prerrequisitos oficiales de Tauri](https://v2.tauri.app/start/prerequisites/)

@@ -1,6 +1,6 @@
 # Roadmap de BizRadar
 
-Estado al 30 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. El piloto real se ejecutó y la aceptación sigue pendiente por el tiempo de evaluación local. Las fases se ordenan por dependencia.
+Estado al 30 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. El piloto real se ejecutó y la aceptación sigue pendiente por el tiempo de evaluación local. La fase 6 abre la revisión del código en borrador.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -49,7 +49,7 @@ La aplicación instalada y el guardado en Excel se comprobaron con datos fictici
 
 - **Trabajo.** Publicar en el repositorio que cree el usuario mediante ramas y pull requests revisables. Incluir código, decisiones, esquema, instrucciones, pruebas, ejemplos ficticios y evidencias de aceptación. Proponer protección de main si el plan lo permite. Incluir despliegue si el usuario lo solicita.
 - **Entrega y comprobación.** Versión reproducible en GitHub con instalador e instrucciones. Comprobar que credenciales, archivos .env con valores reales y resultados comerciales reales quedan fuera del repositorio.
-- **Coste y operaciones.** Alcance explícito para crear un remoto o cambiar su visibilidad si se solicita, subir cambios, abrir o actualizar un pull request, fusionar, publicar una versión y desplegar. Incluir en la aprobación los costes aplicables.
+- **Coste y operaciones.** Se autorizó subir la rama de fase 6 y abrir un pull request en borrador hacia `main`. La revisión conserva el estado de aceptación pendiente. La fusión, la publicación de una versión y el despliegue requieren autorización propia. [Revisión de fase 6](FASE-6.md).
 
 ## Aprobación y cierre
 
