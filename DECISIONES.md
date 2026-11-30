@@ -1,6 +1,6 @@
 # Decisiones de BizRadar
 
-Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre. El MVP se entregó en fase 4 y se aprobó la fase 5 de pruebas. La aceptación de búsquedas reales sigue pendiente del piloto. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 30 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre. El MVP se entregó en fase 4 y se aprobó la fase 5 de pruebas. La aceptación de búsquedas reales sigue pendiente tras el primer piloto. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -71,7 +71,7 @@ La fase 4 se entrega con el instalador NSIS x64 y comprobaciones con datos ficti
 
 - Se comprobó el recorrido instalado con datos ficticios y se validó con Excel el archivo guardado desde el diálogo nativo.
 - Se ajustó el esquema local para exigir nombre, actividad y correo y reconstruir las citas literales en Rust. Qwen3 4B verificó un caso ficticio completo en 71,93 segundos en CPU.
-- Se preparó la muestra manual de Madrid, Valladolid y Cabanes. El piloto real queda pendiente de configurar la clave y confirmar las condiciones de crédito. Se registraron cero consultas a Brave y 0 € de coste externo. El acta de pruebas está en [FASE-5.md](FASE-5.md).
+- Se preparó la muestra manual de Madrid, Valladolid y Cabanes. El piloto real registró tres consultas aceptadas por Brave con crédito confirmado. Las tres evaluaciones locales agotaron su plazo y quedaron tres candidatos pendientes y cero empresas verificadas. BizRadar registró 0 € y quedaron 29 intentos en el cupo local. El acta de pruebas está en [FASE-5.md](FASE-5.md).
 
 ## Publicación pendiente
 
