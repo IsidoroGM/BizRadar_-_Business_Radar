@@ -7,7 +7,7 @@ use regex::Regex;
 use std::{ops::Range, sync::LazyLock};
 
 const WINDOW_CHARS: usize = 180;
-const MERGED_CHARS: usize = 230;
+const MERGED_CHARS: usize = 260;
 const MAX_EXCERPTS: usize = 5;
 const EMAIL: usize = 0;
 const LOCATION: usize = 1;
@@ -42,7 +42,11 @@ impl Window<'_> {
     }
 }
 
-pub fn missing_essentials(excerpts: &[Excerpt<'_>], host: &str) -> Option<&'static str> {
+pub fn missing_essentials(
+    excerpts: &[Excerpt<'_>],
+    host: &str,
+    segment: &str,
+) -> Option<&'static str> {
     let email = excerpts.iter().any(|excerpt| {
         MAILBOX
             .find_iter(excerpt.text)
@@ -57,7 +61,10 @@ pub fn missing_essentials(excerpts: &[Excerpt<'_>], host: &str) -> Option<&'stat
         }
         (false, true) => Some("La fuente leída no acredita un correo profesional público."),
         (true, false) => Some("La fuente leída no acredita una dirección física con vía y número."),
-        (true, true) => None,
+        (true, true) => (!excerpts
+            .iter()
+            .any(|excerpt| matches_segment(segment, excerpt.text)))
+        .then_some("La fuente leída no acredita una actividad del segmento solicitado."),
     }
 }
 
@@ -287,7 +294,13 @@ mod tests {
 
     #[test]
     fn eligibility_requires_literal_mail_and_a_street_number() {
-        let reason = |text| missing_essentials(&[Excerpt { page: 0, text }], "ejemplo.example");
+        let reason = |text: &str| {
+            missing_essentials(
+                &[Excerpt { page: 0, text }],
+                "ejemplo.example",
+                "impermeabilizacion",
+            )
+        };
         assert!(reason("Trabajamos en Valladolid. Teléfono 983 12 34 56.").is_some());
         assert!(reason("Calle Laguna 18. Teléfono 983 12 34 56.")
             .unwrap()
@@ -295,7 +308,17 @@ mod tests {
         assert!(reason("Contacto contacto@ejemplo.example. Valladolid.")
             .unwrap()
             .contains("dirección"));
-        assert!(reason("Calle Laguna 18. Contacto contacto@ejemplo.example.").is_none());
+        let base = "Calle Laguna 18. Contacto contacto@ejemplo.example.";
+        assert!(reason(base).unwrap().contains("actividad"));
+        assert!(reason(&format!(
+            "{base} EMPRESA IMPERMEABILIZACIONES TRABAJOS CONTACTO"
+        ))
+        .unwrap()
+        .contains("actividad"));
+        assert!(reason(&format!(
+            "{base} Aplicamos impermeabilización en cubiertas."
+        ))
+        .is_none());
     }
 
     #[test]

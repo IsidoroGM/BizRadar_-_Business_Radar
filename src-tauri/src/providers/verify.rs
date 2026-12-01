@@ -406,7 +406,12 @@ pub(super) fn matches_segment(kind: &str, activity: &str) -> bool {
         "instal",
         "coloc",
         "ejecu",
-        "trabaj",
+        "trabajamos",
+        "trabaja en",
+        "trabajan en",
+        "trabajando en",
+        "trabajos de",
+        "trabajos en",
         "especializ",
         "impermeabilizamos",
     ]);

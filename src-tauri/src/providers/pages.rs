@@ -1,3 +1,4 @@
+use crate::domain::normalized;
 use chrono::{DateTime, Utc};
 use reqwest::{header, redirect::Policy, Client};
 use scraper::{Html, Selector};
@@ -211,11 +212,14 @@ pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
     let mut related = document
         .select(&select("a[href]"))
         .filter_map(|item| {
-            let target = clean_url(url.join(item.value().attr("href")?).ok()?);
-            (supported(&target) && domain(&target) == domain(&url) && target != url)
-                .then_some(target)
+            let target = clean_url(url.join(item.value().attr("href")?.trim()).ok()?);
+            if !supported(&target) || domain(&target) != domain(&url) || target == url {
+                return None;
+            }
+            let label = normalized(&item.text().collect::<Vec<_>>().join(" "));
+            Some((target, label))
         })
-        .filter_map(|target| {
+        .filter_map(|(target, label)| {
             let path = target.path().to_ascii_lowercase();
             let priority = if ["contact", "delegacion", "ubicacion", "tienda"]
                 .iter()
@@ -232,6 +236,16 @@ pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
                 .any(|word| path.contains(word))
             {
                 2
+            } else if [
+                "empresa",
+                "la empresa",
+                "nuestra empresa",
+                "quienes somos",
+                "sobre nosotros",
+            ]
+            .contains(&label.as_str())
+            {
+                3
             } else {
                 return None;
             };
@@ -260,6 +274,23 @@ pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_an_explicit_company_link_even_when_the_path_names_the_activity() {
+        let home = Url::parse("https://ejemplo.test/").unwrap();
+        let html = concat!(
+            "<p>Una empresa publica estas páginas.</p>",
+            "<a href='/impermeabilizaciones-local'>EMPRESA</a>",
+            "<a href='/contacto'>Contacto</a><a href='/aviso-legal'>Aviso legal</a>",
+            "<a href='https://externo.test/publicidad'>Empresa</a>"
+        );
+        let page = extract(home, html).unwrap();
+        let paths: Vec<_> = page.related.iter().map(Url::path).collect();
+        assert_eq!(
+            paths,
+            ["/contacto", "/aviso-legal", "/impermeabilizaciones-local"]
+        );
+    }
 
     #[test]
     fn reads_only_bounded_public_html_and_ignores_invisible_contacts() {
