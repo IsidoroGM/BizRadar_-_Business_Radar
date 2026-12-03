@@ -6,7 +6,7 @@ La rama `fase-6/publicacion` reúne la revisión de BizRadar 0.4.0 para Windows 
 
 - El recorrido instalado se comprobó con datos ficticios en Windows 11 x64. Excel abrió el XLSX guardado desde la aplicación y conservó como texto los códigos postales, los teléfonos y los campos con apariencia de fórmula.
 - Qwen3 4B verificó una ficha ficticia en CPU en 71,93 s. En el piloto real, Brave aceptó tres consultas y los tres casos finalizaron por el tiempo de evaluación local. Quedaron cero empresas verificadas y tres pendientes. [Resultados de fase 5](FASE-5.md)
-- El piloto inicial y las pruebas posteriores consumieron seis de los 32 intentos previstos. BizRadar registró 0 € y quedan 26 intentos en el cupo local. [Presupuesto y protocolo](FASE-2.md)
+- El piloto inicial y las pruebas posteriores consumieron nueve de los 32 intentos previstos. BizRadar registró 0 € y quedan 23 intentos en el cupo local. [Presupuesto y protocolo](FASE-2.md)
 
 ## Latencia de extracción local
 
@@ -98,6 +98,68 @@ El filtro exige evidencia de actividad junto al correo profesional y el domicili
 
 La candidata se verificó en **42,07 s** con siete evidencias al usar las copias de las fuentes corporativas, incluida la página de empresa recuperada. La precarga con el modelo residente duró 0,85 s y se midió por separado. Ollama registró 0,04 s de carga, 28,70 s de procesamiento de entrada y 12,84 s de generación. La solicitud tuvo 587 tokens de entrada y 78 de salida. Pasaron 14 pruebas de Rust y la muestra de esta candidata con el control de listado. El diagnóstico consumió cero consultas a Brave y queda pendiente comprobar el resultado desde el flujo real.
 
+### Comprobación local completa del informe parcial
+
+El 2 de diciembre se reprodujo el flujo con ocho páginas guardadas y una fuente lenta simulada. La prueba usó el mismo filtro, evaluador, límite y cierre de informe que la búsqueda real. El listado y la fuente sin correo quedaron pendientes con su motivo y sin evaluación en Ollama. Ollama verificó una empresa de Valladolid con siete evidencias. La fuente lenta quedó pendiente al llegar a los 120 s.
+
+SQLite guardó y recuperó sin cambios un único informe parcial de **120,012 s** con cuatro candidatas, una verificada, tres pendientes, una evaluación y cero consultas a Brave. Se usó un historial temporal. Pasaron también las 14 pruebas automáticas de Rust, las tres de TypeScript y el recorrido de navegador con datos ficticios, incluida la descarga de CSV, XLSX y JSON.
+
+La prueba se repite con `cargo test --locked --manifest-path src-tauri/Cargo.toml replay_informe_parcial -- --ignored --nocapture`. La variable `BIZRADAR_BENCH_HTML` apunta al manifiesto de tres casos de la misma búsqueda de Valladolid: un listado, una fuente insuficiente y una candidata verificable. La reproducción usa copias locales. La comprobación de descubrimiento y descarga en el flujo real sigue aplazada.
+
+### Prueba real del 3 de diciembre
+
+Con crédito gratuito confirmado por el usuario se ejecutó una búsqueda de Valladolid con el binario que incluye el arreglo de descubrimiento y extracción. Se confirmaron ocho intentos para esta prueba.
+
+| Tiempo total | Intentos y respuestas de Brave | Lecturas | Evaluaciones iniciadas | Verificadas | Pendientes | Coincidencias con la muestra |
+|---:|---|---:|---:|---:|---:|---:|
+| 120,003 s | 3 intentos, 3 respuestas aceptadas | 24 | 2 | 1 | 6 | 0 de 4 |
+
+La candidata que había agotado el tiempo en la prueba anterior se verificó con siete evidencias y un establecimiento en el municipio INE 47186. Es una empresa adicional a las cuatro referencias. Cuatro fuentes quedaron pendientes por falta de correo profesional publicado y el listado comercial también se filtró. Una evaluación quedó en curso al alcanzar el límite global. El historial conserva el informe parcial y registra 0 €, con 23 intentos restantes en el cupo local. La cobertura de Valladolid sigue pendiente de aceptación.
+
+### Ajuste del descubrimiento
+
+En el historial de Valladolid, una referencia de la muestra llegó como séptima candidata y quedó sin completar al vencer el plazo. Dos candidatas correspondían a páginas distintas de un mismo sitio. El orden anterior tomaba las tres primeras URL nuevas de cada respuesta.
+
+El descubrimiento empieza ahora por consultas de contacto y dirección. Ordena los resultados disponibles con señales de correo, domicilio y localidad, da preferencia a dominios distintos y deja al final los listados conocidos. Una URL ya leída como fuente relacionada queda fuera de las siguientes candidaturas. Las señales del buscador sirven para ordenar y la acreditación sigue dependiendo de las páginas originales.
+
+### Prueba del nuevo orden en Valladolid
+
+El 3 de diciembre se compiló el ejecutable de producción sin instalador y se repitió una vez la búsqueda real de impermeabilización en el municipio INE 47186, con el mismo objetivo de cinco fichas.
+
+| Orden de búsqueda | Tiempo total | Consultas aceptadas | Lecturas | Evaluaciones iniciadas | Verificadas | Pendientes | Coincidencias con la muestra |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Anterior | 120,003 s | 3 | 24 | 2 | 1 | 6 | 0 de 4 |
+| Actual | 120,004 s | 2 | 15 | 3 | 1 | 3 | 0 de 4 |
+
+Las dos ejecuciones verificaron la misma empresa, ajena a la muestra. En la repetición quedó acreditada con diez evidencias. Entre las fichas pendientes hubo una fuente sin correo profesional público, una redirección rechazada y una evaluación sin completar. El historial registró 0 € y quedaron tres consultas del crédito confirmado en BizRadar y 21 intentos del cupo local del piloto. La cobertura de Valladolid sigue por debajo del umbral de aceptación.
+
+### Diagnóstico de aceptación en Valladolid
+
+El ejecutable agrupó tres consultas antes de evaluar las fuentes. El historial local registra los dominios públicos devueltos por Brave y aquellos cuya revisión se inició. Ese rastro permite comprobar la cobertura de descubrimiento sin guardar los fragmentos de Brave.
+
+| Comprobación | Resultado |
+|---|---|
+| Descubrimiento | Brave devolvió las cuatro referencias entre 19 dominios. |
+| Revisión iniciada | Se iniciaron ocho candidatas. Solo una referencia, Cover, llegó a esta etapa y quedó pendiente al vencer el plazo. |
+| Precisión | La única ficha marcada como verificada correspondía a un directorio comercial. Es un falso positivo y la cobertura válida fue 0 de 4. |
+| Tiempo y consumo | 120,006 s, tres consultas aceptadas, 15 lecturas, una evaluación de Ollama y 0 € registrados. Quedaron 18 intentos locales y cero consultas con crédito confirmado. |
+
+Se amplió el filtro de directorios conocidos y se aplica también tras una redirección. Cada candidatura dispone de una ventana de ocho segundos compartida entre la fuente principal y sus páginas relacionadas. La repetición de aceptación debe acreditar las cuatro referencias y revisar todas las fichas marcadas como verificadas. El ajuste posterior al diagnóstico queda pendiente de medición con crédito habilitado en BizRadar.
+
+### Verificación de las cuatro referencias con fuentes guardadas
+
+El buscador lee hasta tres sitios a la vez con el tope de peticiones compartido. Prioriza enlaces corporativos de la actividad solicitada. Acredita los casos con identidad, actividad, ubicación y correo literales mediante el mismo verificador. Los casos con datos que requieren interpretación pasan a Qwen3 4B. El filtro de directorios también se aplica en la verificación de procedencia.
+
+| Comprobación local | Resultado |
+|---|---|
+| Tres referencias con coincidencias literales | 0,37 s, 0,24 s y 0,27 s, con seis evidencias por ficha. |
+| Referencia que requirió Ollama | 31,22 s y seis evidencias. |
+| Directorio de control | Pendiente, sin consulta a Ollama. |
+| Resultado acumulado | 4 de 4 referencias acreditadas en 32,25 s de evaluación, sin falsos positivos en el control ni consultas a Brave. |
+| Regresiones | 16 pruebas de Rust y tres de TypeScript aprobadas. |
+
+Se usaron copias locales de fuentes públicas. El tiempo acumulado excluye el descubrimiento y la descarga de páginas. El cumplimiento del mismo criterio en una búsqueda real queda pendiente porque BizRadar conserva cero consultas habilitadas. La siguiente ejecución usará el mismo filtro y objetivo que las anteriores.
+
 ## Compilación local
 
 Usa la consola x64 de Visual Studio con los prerrequisitos del manual. Los archivos de bloqueo fijan las dependencias de Node.js y Rust. El instalador de referencia ya se instaló y probó en el equipo de desarrollo. [Manual de compilación y uso](README.md)
@@ -117,6 +179,8 @@ La compilación del 1 de diciembre generó un instalador NSIS x64 sin firma de 5
 
 La compilación posterior con el arreglo de descubrimiento y extracción generó un instalador local de 5.053.047 bytes. Su SHA-256 es `C3356EF7E362C5197D0A2B80F93F032523D006CE48B9A0B21146CB13705CDA03`. Se comprobó el arranque del nuevo ejecutable con 26 intentos en el cupo local.
 
+El candidato posterior al cotejo local generó un instalador NSIS x64 sin firma de 5.091.285 bytes. Su SHA-256 es `17E1D9F6A1152F57ADD057FB4F4A82F13DC284FF25F767FAFEBF7713BFCE192D`.
+
 ## Contenido del repositorio
 
 Se comparten el código, el catálogo del INE, los documentos, el esquema y las muestras ficticias. El instalador y las evidencias locales del piloto permanecen en carpetas excluidas de Git. La aplicación conserva la clave en el Administrador de credenciales de Windows y el historial en SQLite. La revisión de Git incluye únicamente recuentos y tiempos agregados del piloto.
@@ -125,5 +189,5 @@ Se comparten el código, el catálogo del INE, los documentos, el esquema y las 
 
 1. Revisar el diff de la rama `fase-6/publicacion`, el resultado de las pruebas y la huella del instalador de Windows x64. [Pull request en borrador](https://github.com/IsidoroGM/BizRadar_-_Business_Radar/pull/1)
 2. La prueba de instalación, historial y exportación en otro equipo Windows x64 queda aplazada por decisión del usuario. La compatibilidad en ese entorno queda por comprobar. [Manual de compilación y uso](README.md)
-3. La búsqueda autorizada de Valladolid terminó con cero coincidencias de cuatro y dos candidatas pendientes. El informe está guardado en el historial. [Protocolo y presupuesto](FASE-2.md) · [Casos y umbrales](FASE-5.md)
-4. La prueba real del 1 de diciembre confirmó que el filtro evita evaluar una fuente sin correo profesional público. La segunda candidata pasó después la reproducción local. Queda comprobar la corrección en una búsqueda real autorizada antes de ampliar a Madrid y Cabanes. Aplicar los umbrales de cobertura acordados para cerrar la aceptación del flujo real. La fusión, la publicación del instalador como versión de GitHub y el despliegue tienen autorizaciones independientes.
+3. La muestra local de Valladolid acredita las cuatro referencias. Repetir la búsqueda real con crédito habilitado y cotejar cobertura, precisión y latencia antes de ampliar a Madrid y Cabanes. [Casos y umbrales](FASE-5.md)
+4. La fusión, la publicación del instalador como versión de GitHub y el despliegue tienen autorizaciones independientes.

@@ -171,6 +171,12 @@ pub struct Limits {
     pub pilot: u32,
 }
 
+#[derive(Default, Serialize, Deserialize)]
+pub struct Discovery {
+    pub returned: Vec<String>,
+    pub reviewed: Vec<String>,
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Execution {
     pub id: String,
@@ -181,6 +187,8 @@ pub struct Execution {
     pub reason: String,
     pub stop: String,
     pub issues: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub discovery: Option<Discovery>,
     pub rows: Vec<Row>,
     pub raw: usize,
     pub usage: Usage,

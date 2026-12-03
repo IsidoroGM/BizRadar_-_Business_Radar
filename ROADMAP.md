@@ -1,6 +1,6 @@
 # Roadmap de BizRadar
 
-Estado al 30 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. El piloto real se ejecutó y la aceptación sigue pendiente por el tiempo de evaluación local. La fase 6 abre la revisión del código en borrador.
+Estado al 3 de diciembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. La reproducción local de Valladolid acredita las cuatro referencias. La aceptación en búsqueda real sigue pendiente y la revisión de fase 6 continúa en borrador.
 
 ## Fase 1. Alcance y criterios de aceptación
 

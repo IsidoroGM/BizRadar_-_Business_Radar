@@ -4,7 +4,8 @@ mod pages;
 mod verify;
 
 use crate::domain::{
-    Execution, Limits, Query, Status, Usage, MAX_PILOT, MAX_SEARCHES, MAX_SECONDS, SEGMENTS,
+    normalized, Discovery, Execution, Limits, Query, Status, Usage, MAX_PILOT, MAX_SEARCHES,
+    MAX_SECONDS, SEGMENTS,
 };
 use crate::storage::Storage;
 use chrono::Utc;
@@ -14,6 +15,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::{
     collections::HashSet,
+    sync::{
+        atomic::{AtomicU32, Ordering},
+        Arc,
+    },
     time::{Duration, Instant},
 };
 use tauri::Emitter;
@@ -25,7 +30,8 @@ const OLLAMA: &str = "http://127.0.0.1:11434";
 const BRAVE: &str = "https://api.search.brave.com/res/v1/web/search";
 const MAX_PAGES: u32 = 28;
 const MAX_MODEL: u32 = 10;
-const MAX_CANDIDATES: usize = 3;
+const MAX_CANDIDATES: usize = 9;
+const SOURCE_BATCH: usize = 3;
 const ATTEMPTS: u32 = 2;
 const MODEL_SECONDS: u64 = 100;
 const SOURCE_SECONDS: u64 = 8;
@@ -49,21 +55,78 @@ struct Progress<'a> {
 }
 
 struct Search<'a> {
-    app: &'a tauri::AppHandle,
+    app: Option<&'a tauri::AppHandle>,
     store: &'a Storage,
     client: Client,
     local: Client,
     query: Query,
     usage: Usage,
+    page_requests: Arc<AtomicU32>,
     rows: Vec<Observation>,
     current: Option<Observation>,
     raw: usize,
     issues: Vec<String>,
+    discovery: Option<Discovery>,
 }
 
 #[derive(Deserialize)]
 struct Hit {
     url: String,
+    #[serde(default)]
+    title: String,
+    #[serde(default)]
+    description: String,
+}
+
+fn ranked_urls(hits: Vec<Hit>, area: &str, consulted: &HashSet<Url>) -> Vec<Url> {
+    let locality = normalized(area.split(',').next().unwrap_or(area));
+    let mut ranked: Vec<_> = hits
+        .into_iter()
+        .filter_map(|hit| {
+            let url = clean_url(Url::parse(&hit.url).ok()?);
+            if !supported(&url) || consulted.contains(&url) {
+                return None;
+            }
+            let snippet = format!("{} {}", hit.title, hit.description);
+            let wording = normalized(&snippet);
+            let host = domain(&url);
+            let mailbox = excerpts::MAILBOX
+                .find_iter(&snippet)
+                .any(|value| verify::corporate_email(value.as_str(), &host));
+            let address = verify::has_street_address(&wording);
+            let local = !locality.is_empty() && wording.contains(&locality);
+            let contacts = ["contact", "direccion", "domicilio", "aviso legal"]
+                .iter()
+                .any(|word| wording.contains(word) || url.path().contains(word));
+            let score = 6 * u8::from(mailbox)
+                + 4 * u8::from(address)
+                + 2 * u8::from(local)
+                + u8::from(contacts);
+            Some((url, score))
+        })
+        .collect();
+    ranked.sort_by_key(|(_, score)| std::cmp::Reverse(*score));
+
+    let mut domains = HashSet::new();
+    let mut urls = HashSet::new();
+    let mut first = Vec::new();
+    let mut repeated = Vec::new();
+    let mut directories = Vec::new();
+    for (url, _) in ranked {
+        if !urls.insert(url.clone()) {
+            continue;
+        }
+        if pages::directory_listing(&url) {
+            directories.push(url);
+        } else if domains.insert(domain(&url)) {
+            first.push(url);
+        } else {
+            repeated.push(url);
+        }
+    }
+    first.extend(repeated);
+    first.extend(directories);
+    first
 }
 
 #[derive(Deserialize)]
@@ -143,58 +206,40 @@ pub async fn run(app: &tauri::AppHandle, store: &Storage, query: Query) -> Execu
     let started = Utc::now();
     let timer = Instant::now();
     let deadline = tokio::time::Instant::now() + Duration::from_secs(MAX_SECONDS);
-    let mut state = Search {
-        app,
-        store,
-        query,
-        rows: Vec::new(),
-        current: None,
-        raw: 0,
-        issues: Vec::new(),
-        usage: Usage {
-            currency: "EUR".into(),
-            ..Usage::default()
-        },
-        client: Client::builder()
-            .no_proxy()
-            .redirect(Policy::none())
-            .timeout(Duration::from_secs(8))
-            .build()
-            .expect("Cliente Brave"),
-        local: ollama_client().expect("Cliente local"),
-    };
-    let Stop(stop, mut reason) = tokio::time::timeout_at(deadline, state.search())
+    let mut state = Search::new(Some(app), store, query);
+    let stop = stop_at_deadline(deadline, state.search()).await;
+    state.finish(started, timer, stop)
+}
+
+async fn stop_at_deadline(
+    deadline: tokio::time::Instant,
+    search: impl std::future::Future<Output = Stop>,
+) -> Stop {
+    tokio::time::timeout_at(deadline, search)
         .await
         .unwrap_or_else(|_| {
-            Stop::limit("Se agotó el límite de 120 segundos. Quedaron fuentes sin revisar.")
-        });
-    if let Some(row) = state.current.take() {
-        verify::merge(&mut state.rows, row);
-    }
-    if matches!(stop, "fallo" | "limite") && !state.rows.is_empty() {
-        reason = format!("Resultado parcial. {reason}");
-    }
-    let mut issues = HashSet::new();
-    state.issues.retain(|issue| issues.insert(issue.clone()));
-    state.report("Guardando ejecución e informe");
-    Execution {
-        id: uuid::Uuid::new_v4().to_string(),
-        query: state.query,
-        started,
-        ended: Utc::now(),
-        elapsed: timer.elapsed().as_millis() as u64,
-        reason,
-        stop: stop.into(),
-        issues: state.issues,
-        raw: state.raw,
-        usage: state.usage,
-        rows: state.rows.into_iter().map(|item| item.row).collect(),
-        limits: Limits {
-            seconds: MAX_SECONDS,
-            searches: MAX_SEARCHES,
-            pilot: MAX_PILOT,
-        },
-    }
+            Stop::limit(format!(
+                "Se agotó el límite de {MAX_SECONDS} segundos. Quedaron fuentes sin revisar."
+            ))
+        })
+}
+
+fn verify_direct(
+    query: &Query,
+    pages: &[Page],
+    excerpts: &[excerpts::Excerpt<'_>],
+) -> Option<Observation> {
+    let choices = choices::Choices::from_excerpts(query, pages, excerpts)?;
+    let mut facts: Extraction =
+        serde_json::from_value(choices.direct_reply(query, pages, excerpts)?).ok()?;
+    facts.cite(excerpts);
+    let entry = verify::evaluate(
+        query,
+        verify::placeholder(Some(&pages[0].url), &pages[0].title),
+        pages,
+        facts,
+    );
+    (entry.row.company.estado == Status::Verificada).then_some(entry)
 }
 
 async fn extract(
@@ -296,7 +341,128 @@ async fn extract(
     Ok(facts)
 }
 
-impl Search<'_> {
+enum Source {
+    Pages {
+        originals: Vec<Page>,
+        related: HashSet<Url>,
+        issues: Vec<String>,
+    },
+    Unread(&'static str),
+    Directory,
+}
+
+async fn read_source(url: Url, requests: &AtomicU32, segment: &str) -> Source {
+    if pages::directory_listing(&url) {
+        return Source::Directory;
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(SOURCE_SECONDS);
+    let read =
+        tokio::time::timeout_at(deadline, pages::read(url, requests, MAX_PAGES, segment)).await;
+    let first = match read.unwrap_or(Err("Tiempo de lectura de la fuente agotado")) {
+        Ok(page) => page,
+        Err(error) => return Source::Unread(error),
+    };
+    if pages::directory_listing(&first.url) {
+        return Source::Directory;
+    }
+    let origin = domain(&first.url);
+    let mut related = HashSet::from([first.url.clone()]);
+    let mut issues = Vec::new();
+    let mut originals = vec![first];
+    for url in originals[0].related.clone() {
+        if requests.load(Ordering::Relaxed) >= MAX_PAGES {
+            break;
+        }
+        let result = tokio::time::timeout_at(
+            deadline,
+            pages::read(url.clone(), requests, MAX_PAGES, segment),
+        )
+        .await;
+        match result {
+            Ok(Ok(page)) if domain(&page.url) == origin && related.insert(page.url.clone()) => {
+                related.insert(url);
+                originals.push(page);
+            }
+            Ok(Ok(_)) => {}
+            Ok(Err(error)) => issues.push(format!("{origin} · Página relacionada: {error}.")),
+            Err(_) => {
+                issues.push(format!(
+                    "{origin} · Página relacionada: se agotó el tiempo de lectura."
+                ));
+                break;
+            }
+        }
+    }
+    Source::Pages {
+        originals,
+        related,
+        issues,
+    }
+}
+
+impl<'a> Search<'a> {
+    fn new(app: Option<&'a tauri::AppHandle>, store: &'a Storage, query: Query) -> Self {
+        Self {
+            app,
+            store,
+            query,
+            rows: Vec::new(),
+            page_requests: Arc::new(AtomicU32::new(0)),
+            current: None,
+            raw: 0,
+            issues: Vec::new(),
+            discovery: None,
+            usage: Usage {
+                currency: "EUR".into(),
+                ..Usage::default()
+            },
+            client: Client::builder()
+                .no_proxy()
+                .redirect(Policy::none())
+                .timeout(Duration::from_secs(8))
+                .build()
+                .expect("Cliente Brave"),
+            local: ollama_client().expect("Cliente local"),
+        }
+    }
+
+    fn finish(
+        mut self,
+        started: chrono::DateTime<Utc>,
+        timer: Instant,
+        Stop(stop, mut reason): Stop,
+    ) -> Execution {
+        if let Some(row) = self.current.take() {
+            verify::merge(&mut self.rows, row);
+        }
+        if matches!(stop, "fallo" | "limite") && !self.rows.is_empty() {
+            reason = format!("Resultado parcial. {reason}");
+        }
+        let mut issues = HashSet::new();
+        self.issues.retain(|issue| issues.insert(issue.clone()));
+        self.usage.pages += self.page_requests.load(Ordering::Relaxed);
+        self.report("Guardando ejecución e informe");
+        Execution {
+            id: uuid::Uuid::new_v4().to_string(),
+            query: self.query,
+            started,
+            ended: Utc::now(),
+            elapsed: timer.elapsed().as_millis() as u64,
+            reason,
+            stop: stop.into(),
+            issues: self.issues,
+            discovery: self.discovery,
+            raw: self.raw,
+            usage: self.usage,
+            rows: self.rows.into_iter().map(|entry| entry.row).collect(),
+            limits: Limits {
+                seconds: MAX_SECONDS,
+                searches: MAX_SEARCHES,
+                pilot: MAX_PILOT,
+            },
+        }
+    }
+
     fn count(&self, status: Status) -> usize {
         self.rows
             .iter()
@@ -305,7 +471,10 @@ impl Search<'_> {
     }
 
     fn report(&self, stage: &str) {
-        let _ = self.app.emit(
+        let Some(app) = self.app else {
+            return;
+        };
+        let _ = app.emit(
             "search-progress",
             Progress {
                 stage,
@@ -412,70 +581,73 @@ impl Search<'_> {
         unreachable!()
     }
 
-    async fn candidate(&mut self, url: Url) -> Result<bool, Stop> {
+    fn begin_candidate(&mut self, url: &Url) -> bool {
         self.raw += 1;
-        self.current = Some(verify::placeholder(Some(&url), ""));
-        if pages::directory_listing(&url) {
+        self.current = Some(verify::placeholder(Some(url), ""));
+        if pages::directory_listing(url) {
             self.finish_pending("El resultado es un listado comercial. Hace falta una fuente corporativa o autorizada de la empresa.");
-            return Ok(false);
+            return false;
         }
         self.report("Leyendo páginas originales");
-        let read = tokio::time::timeout(
-            Duration::from_secs(SOURCE_SECONDS),
-            pages::read(url, &mut self.usage.pages, MAX_PAGES),
-        )
-        .await;
-        let mut originals = match read.unwrap_or(Err("Tiempo de lectura de la fuente agotado")) {
-            Ok(page) => vec![page],
-            Err(error) => {
+        true
+    }
+
+    async fn review(
+        &mut self,
+        url: &Url,
+        source: Source,
+        consulted: &mut HashSet<Url>,
+    ) -> Result<bool, Stop> {
+        if !self.begin_candidate(url) {
+            return Ok(false);
+        }
+        let originals = match source {
+            Source::Pages {
+                originals,
+                related,
+                issues,
+            } => {
+                self.issues.extend(issues);
+                consulted.extend(related);
+                originals
+            }
+            Source::Unread(error) => {
                 self.issues.push(format!("Fuente original: {error}."));
                 self.finish_pending(format!("Fuente original sin evaluar. {error}."));
                 return Ok(true);
             }
+            Source::Directory => {
+                self.finish_pending("El resultado redirige a un listado comercial. Hace falta una fuente corporativa o autorizada de la empresa.");
+                return Ok(false);
+            }
         };
-        if let Some(item) = &mut self.current {
-            let title: String = originals[0].title.trim().chars().take(160).collect();
-            *item = verify::placeholder(Some(&originals[0].url), &title);
-        }
+        self.set_candidate_source(&originals[0]);
+        self.evaluate_pages(&originals).await?;
+        Ok(false)
+    }
+
+    fn set_candidate_source(&mut self, page: &Page) {
+        let title: String = page.title.trim().chars().take(160).collect();
+        self.current = Some(verify::placeholder(Some(&page.url), &title));
+    }
+
+    async fn evaluate_pages(&mut self, originals: &[Page]) -> Result<(), Stop> {
         let origin = domain(&originals[0].url);
-        let related_deadline = tokio::time::Instant::now() + Duration::from_secs(SOURCE_SECONDS);
-        for related in originals[0].related.clone() {
-            if self.usage.pages >= MAX_PAGES {
-                break;
-            }
-            let read = tokio::time::timeout_at(
-                related_deadline,
-                pages::read(related, &mut self.usage.pages, MAX_PAGES),
-            )
-            .await;
-            let Ok(read) = read else {
-                self.issues.push(format!(
-                    "{origin} · Página relacionada: se agotó el tiempo de lectura."
-                ));
-                break;
-            };
-            match read {
-                Ok(page)
-                    if domain(&page.url) == origin
-                        && !originals.iter().any(|item| item.url == page.url) =>
-                {
-                    originals.push(page)
-                }
-                Ok(_) => {}
-                Err(error) => self
-                    .issues
-                    .push(format!("{origin} · Página relacionada: {error}.")),
-            }
-        }
-        let selected = excerpts::select(&self.query, &originals);
+        let selected = excerpts::select(&self.query, originals);
         if let Some(reason) = excerpts::missing_essentials(&selected, &origin, &self.query.segment)
         {
             self.finish_pending(reason);
-            return Ok(false);
+            return Ok(());
+        }
+        if let Some(entry) = verify_direct(&self.query, originals, &selected) {
+            self.current = None;
+            verify::merge(&mut self.rows, entry);
+            self.report("Contrastando resultados y evidencias");
+            return Ok(());
         }
         self.usage.model += 1;
         self.report("Evaluando extractos originales con Qwen3 4B");
-        let facts = match extract(&self.local, &self.query, &originals, &selected).await {
+        let facts = match extract(&self.local, &self.query, originals, &selected).await {
             Ok(facts) => facts,
             Err(error) => {
                 if let Some(item) = &mut self.current {
@@ -487,10 +659,10 @@ impl Search<'_> {
         let item = self.current.take().expect("Candidato activo");
         verify::merge(
             &mut self.rows,
-            verify::evaluate(&self.query, item, &originals, facts),
+            verify::evaluate(&self.query, item, originals, facts),
         );
         self.report("Contrastando resultados y evidencias");
-        Ok(false)
+        Ok(())
     }
 
     fn finish_pending(&mut self, reason: impl Into<String>) {
@@ -537,32 +709,90 @@ impl Search<'_> {
 
     async fn discover(&mut self, key: &str) -> Stop {
         let area = self.query.area();
+        let search_area = area
+            .split_once(", ")
+            .filter(|(town, province)| town == province)
+            .map_or(area.as_str(), |(town, _)| town);
         let segment = &SEGMENTS[&self.query.segment];
         let queries = [
-            format!("{segment} {area} empresas"),
-            format!("{segment} {area} contacto dirección"),
-            format!("{segment} {area} servicios sede"),
-            format!("{segment} {area} correo delegaciones"),
+            format!("empresas {segment} {search_area}"),
+            format!("{segment} {search_area} contacto dirección"),
+            format!("{segment} {search_area} empresa especializada servicios"),
         ];
+        let mut hits = Vec::new();
+        let mut discovery_stop = None;
+        let mut returned = HashSet::new();
+        self.discovery = Some(Discovery::default());
+        for query in queries {
+            match self.brave(key, &query).await {
+                Ok(batch) => {
+                    let trace = self.discovery.as_mut().expect("Descubrimiento activo");
+                    for host in batch.iter().filter_map(|hit| {
+                        let url = Url::parse(&hit.url).ok()?;
+                        supported(&url).then(|| domain(&url))
+                    }) {
+                        if returned.insert(host.clone()) {
+                            trace.returned.push(host);
+                        }
+                    }
+                    hits.extend(batch);
+                }
+                Err(stop) => {
+                    discovery_stop = Some(stop);
+                    break;
+                }
+            }
+        }
         let mut seen = HashSet::new();
         let mut read_failed = false;
-        for query in queries {
-            let hits = match self.brave(key, &query).await {
-                Ok(hits) => hits,
-                Err(stop) => return stop,
-            };
-            for url in hits
-                .into_iter()
-                .filter_map(|hit| {
-                    let url = clean_url(Url::parse(&hit.url).ok()?);
-                    (supported(&url) && seen.insert(url.to_string())).then_some(url)
-                })
-                .take(MAX_CANDIDATES)
+        let mut ranked = ranked_urls(hits, &area, &seen).into_iter();
+        while self.raw < MAX_CANDIDATES {
+            let wave: Vec<_> = ranked
+                .by_ref()
+                .filter(|url| !seen.contains(url))
+                .take(SOURCE_BATCH.min(MAX_CANDIDATES - self.raw))
+                .collect();
+            if wave.is_empty() {
+                break;
+            }
+            if self.page_requests.load(Ordering::Relaxed) >= MAX_PAGES
+                || self.usage.model >= MAX_MODEL
             {
-                if self.usage.pages >= MAX_PAGES || self.usage.model >= MAX_MODEL {
-                    return Stop::limit("Se alcanzó el límite de lecturas o evaluaciones. Quedaron candidatos sin revisar.");
+                return Stop::limit("Se alcanzó el límite de lecturas o evaluaciones. Quedaron candidatos sin revisar.");
+            }
+            self.report("Leyendo páginas originales");
+            let mut loading = tokio::task::JoinSet::new();
+            for (position, url) in wave.iter().cloned().enumerate() {
+                let requests = Arc::clone(&self.page_requests);
+                let segment = self.query.segment.clone();
+                loading
+                    .spawn(async move { (position, read_source(url, &requests, &segment).await) });
+            }
+            let mut sources: Vec<_> = (0..wave.len()).map(|_| None).collect();
+            while let Some(result) = loading.join_next().await {
+                let Ok((position, source)) = result else {
+                    return Stop::failure("No se pudo completar una tarea de lectura de fuentes.");
+                };
+                sources[position] = Some(source);
+            }
+            for (url, source) in wave.iter().zip(sources) {
+                if !seen.insert(url.clone()) {
+                    continue;
                 }
-                match self.candidate(url).await {
+                if self.usage.model >= MAX_MODEL {
+                    return Stop::limit(
+                        "Se alcanzó el límite de evaluaciones. Quedaron candidatos sin revisar.",
+                    );
+                }
+                let host = domain(url);
+                let trace = self.discovery.as_mut().expect("Descubrimiento activo");
+                if !trace.reviewed.contains(&host) {
+                    trace.reviewed.push(host);
+                }
+                match self
+                    .review(url, source.expect("Fuente de la tanda"), &mut seen)
+                    .await
+                {
                     Ok(failed) => read_failed |= failed,
                     Err(stop) => return stop,
                 }
@@ -573,6 +803,14 @@ impl Search<'_> {
                     );
                 }
             }
+        }
+        if ranked.any(|url| !seen.contains(&url)) {
+            return Stop::limit(
+                "Se alcanzó el límite de candidatas. Quedaron fuentes sin revisar.",
+            );
+        }
+        if let Some(stop) = discovery_stop {
+            return stop;
         }
         if read_failed
             || self
@@ -596,6 +834,80 @@ mod tests {
     use super::*;
 
     #[test]
+    fn direct_verification_requires_a_single_corroborated_contact() {
+        let query = Query {
+            segment: "impermeabilizacion".into(),
+            province: "47".into(),
+            municipality: "47186".into(),
+            goal: 1,
+            mode: "real".into(),
+            scenario: "normal".into(),
+        };
+        let url = Url::parse("https://lindemontes.example/").unwrap();
+        let original = "Lindemontes. Aplicamos impermeabilización en cubiertas. Contacto: Calle Mayor 15, 47001 Valladolid. info@lindemontes.example";
+        let check = |text: &str| {
+            let page = pages::extract(
+                url.clone(),
+                &format!("<title>Lindemontes</title><p>{text}</p>"),
+            )
+            .unwrap();
+            let page_text = page.text.clone();
+            let excerpts = [excerpts::Excerpt {
+                page: 0,
+                text: &page_text,
+            }];
+            verify_direct(&query, &[page], &excerpts)
+        };
+        let found = check(original).expect("Coincidencias literales suficientes");
+        assert!(found.row.company.estado == Status::Verificada);
+        assert_eq!(found.row.company.ubicaciones[0].codigo_ine, "47186");
+        assert!(check(&format!("{original} ventas@lindemontes.example")).is_none());
+        assert!(check(&original.replace("Contacto:", "Dirección de obra:")).is_none());
+    }
+
+    #[test]
+    fn discovery_prioritizes_contact_hints_and_diversifies_domains() {
+        let hit = |url: &str, description: &str| Hit {
+            url: url.into(),
+            title: String::new(),
+            description: description.into(),
+        };
+        let hits = vec![
+            hit(
+                "https://www.habitissimo.es/empresas/valladolid",
+                "Calle Mayor 10, Valladolid. info@habitissimo.es",
+            ),
+            hit(
+                "https://segundo.example/",
+                "Aplicamos impermeabilización en Valladolid",
+            ),
+            hit(
+                "https://primero.example/",
+                "Empresa de impermeabilización en Valladolid",
+            ),
+            hit(
+                "https://primero.example/contacto",
+                "Calle Mayor 10, Valladolid. info@primero.example",
+            ),
+            hit(
+                "https://visitado.example/contacto#info",
+                "Calle Mayor 15, Valladolid. info@visitado.example",
+            ),
+        ];
+        let consulted = HashSet::from([Url::parse("https://visitado.example/contacto").unwrap()]);
+        let ranked = ranked_urls(hits, "Valladolid, Valladolid", &consulted);
+        assert_eq!(
+            ranked.iter().map(Url::as_str).collect::<Vec<_>>(),
+            [
+                "https://primero.example/contacto",
+                "https://segundo.example/",
+                "https://primero.example/",
+                "https://www.habitissimo.es/empresas/valladolid",
+            ]
+        );
+    }
+
+    #[test]
     fn directory_listings_are_limited_to_the_known_host_and_route() {
         for (url, expected) in [
             (
@@ -603,6 +915,13 @@ mod tests {
                 true,
             ),
             ("https://www.habitissimo.es/pro/empresa", false),
+            ("https://www.topvalladolid.com/negocios/ejemplo/", true),
+            ("https://www.topvalladolid.com/contacto/", true),
+            ("https://www.paginasamarillas.es/f/ciudad/ejemplo", true),
+            ("https://www.proveedores.com/ejemplo/", true),
+            ("https://humedades.com/empresas/impermeabilizacion/", true),
+            ("https://www.infoconstruccion.es/empresas/ejemplo", true),
+            ("https://topvalladolid.com.example/negocios/ejemplo/", false),
             (
                 "https://habitissimo.es.example/empresas/impermeabilizaciones",
                 false,
@@ -643,6 +962,126 @@ mod tests {
         query: Query,
         pages: Vec<(String, String)>,
         eligible: bool,
+    }
+
+    #[test]
+    #[ignore = "requiere Ollama local y un manifiesto con un positivo, una fuente insuficiente y un listado en BIZRADAR_BENCH_HTML"]
+    fn replay_informe_parcial() {
+        let path = std::path::PathBuf::from(std::env::var_os("BIZRADAR_BENCH_HTML").unwrap());
+        let samples: Vec<Sample> = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(samples.len(), 3);
+        assert_eq!(samples.iter().filter(|sample| sample.eligible).count(), 1);
+        let query = samples[0].query.clone();
+        let db_path = tempfile::tempdir().unwrap();
+        let db = db_path.path().join("historial.sqlite3");
+        let store = Storage::open(db.clone()).unwrap();
+
+        let run = tauri::async_runtime::block_on(async {
+            let started = Utc::now();
+            let timer = Instant::now();
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(MAX_SECONDS);
+            let mut state = Search::new(None, &store, query);
+            let stop = stop_at_deadline(deadline, async {
+                assert!(
+                    warm_model(&state.local).await,
+                    "Ollama no precargó el modelo"
+                );
+                for sample in samples {
+                    let root = Url::parse(&sample.pages[0].0).unwrap();
+                    let before = state.usage.model;
+                    if state.begin_candidate(&root) {
+                        let originals: Vec<_> = sample
+                            .pages
+                            .iter()
+                            .map(|(url, file)| {
+                                let html =
+                                    std::fs::read_to_string(path.parent().unwrap().join(file))
+                                        .unwrap();
+                                pages::extract(Url::parse(url).unwrap(), &html).unwrap()
+                            })
+                            .collect();
+                        if sample.eligible {
+                            for page in &originals[1..] {
+                                assert!(
+                                    originals[0].related.contains(&page.url),
+                                    "La fuente {} no se descubrió en el original",
+                                    page.url
+                                );
+                            }
+                        }
+                        state.usage.pages += originals.len() as u32;
+                        state.set_candidate_source(&originals[0]);
+                        if let Err(stop) = state.evaluate_pages(&originals).await {
+                            return stop;
+                        }
+                    }
+                    let row = &state.rows.last().unwrap().row;
+                    assert_eq!(
+                        row.company.estado == Status::Verificada,
+                        sample.eligible,
+                        "{}",
+                        row.reason
+                    );
+                    assert_eq!(state.usage.model - before, u32::from(sample.eligible));
+                    println!(
+                        "{}: {} evidencias, {} evaluaciones, {}",
+                        sample.label,
+                        row.company.evidencias.len(),
+                        state.usage.model - before,
+                        row.reason
+                    );
+                    if sample.eligible {
+                        assert!(row.company.evidencias.len() >= 4);
+                        assert_eq!(row.company.ubicaciones[0].codigo_ine, "47186");
+                    }
+                }
+                let slow = Url::parse("https://fuente-lenta.example/").unwrap();
+                assert!(state.begin_candidate(&slow));
+                println!("Fuente lenta simulada: se comprueba el plazo real de {MAX_SECONDS} s");
+                std::future::pending::<Stop>().await
+            })
+            .await;
+            state.finish(started, timer, stop)
+        });
+
+        assert_eq!(run.stop, "limite", "{}", run.reason);
+        assert!(run.reason.starts_with("Resultado parcial."));
+        assert!(run.elapsed >= MAX_SECONDS * 1000);
+        assert_eq!(run.raw, 4);
+        assert_eq!(run.rows.len(), 4);
+        assert_eq!(
+            run.rows
+                .iter()
+                .filter(|row| row.company.estado == Status::Verificada)
+                .count(),
+            1
+        );
+        assert_eq!(
+            run.rows
+                .iter()
+                .filter(|row| row.company.estado == Status::Pendiente)
+                .count(),
+            3
+        );
+        assert!(run
+            .rows
+            .iter()
+            .any(|row| row.reason == "Evaluación de fuentes incompleta."));
+        assert_eq!(run.usage.searches, 0);
+        assert_eq!(run.usage.accepted, 0);
+        assert_eq!(run.usage.model, 1);
+        assert_eq!(run.usage.minor, 0);
+
+        store.save(&run).unwrap();
+        drop(store);
+        let reopened = Storage::open(db).unwrap().history().unwrap();
+        assert_eq!(reopened.len(), 1);
+        assert_eq!(
+            serde_json::to_value(&reopened[0]).unwrap(),
+            serde_json::to_value(&run).unwrap()
+        );
+        println!("Informe parcial recuperado íntegro: {:.3} s, {} candidatas, {} lecturas locales, {} evaluaciones, {} consultas a Brave",
+            run.elapsed as f64 / 1000.0, run.raw, run.usage.pages, run.usage.model, run.usage.searches);
     }
 
     #[test]
@@ -695,6 +1134,12 @@ mod tests {
                     if let Some(reason) = excerpts::missing_essentials(&excerpts, &domain(&pages[0].url), &sample.query.segment) {
                         println!("{}: {:.3} s, sin llamada a Ollama, {}", sample.label, began.elapsed().as_secs_f64(), reason);
                         results.push(!sample.eligible);
+                        continue;
+                    }
+                    if let Some(entry) = verify_direct(&sample.query, pages, &excerpts) {
+                        println!("{}: {:.3} s, {} evidencias, verificada con coincidencias literales",
+                            sample.label, began.elapsed().as_secs_f64(), entry.row.company.evidencias.len());
+                        results.push(sample.eligible);
                         continue;
                     }
                     if std::env::var_os("BIZRADAR_BENCH_DEBUG").is_some() {

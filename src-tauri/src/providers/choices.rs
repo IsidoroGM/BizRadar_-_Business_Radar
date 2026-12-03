@@ -40,6 +40,18 @@ pub struct Choices<'a> {
     sites: Vec<SiteChoice<'a>>,
 }
 
+fn address_key(address: &str) -> String {
+    let wording = normalized(address);
+    let Some((kind, rest)) = wording.split_once(' ') else {
+        return wording;
+    };
+    match kind {
+        "av" | "avda" => format!("avenida {rest}"),
+        "c" | "cl" => format!("calle {rest}"),
+        _ => wording,
+    }
+}
+
 fn take_unique<'a>(choices: impl IntoIterator<Item = Choice<'a>>, limit: usize) -> Vec<Choice<'a>> {
     let mut unique = Vec::new();
     for choice in choices {
@@ -155,7 +167,7 @@ impl<'a> Choices<'a> {
                 let address =
                     excerpt.text[span.start()..postal.start()].trim_end_matches([',', ' ']);
                 let suffix = excerpt.text[postal.end()..].trim_start_matches([',', ' ']);
-                let wording = normalized(address);
+                let wording = address_key(address);
                 let town_name = normalized(town);
                 let matches_town = normalized(suffix)
                     .strip_prefix(&town_name)
@@ -164,7 +176,7 @@ impl<'a> Choices<'a> {
                     && has_street_address(&wording)
                     && !sites
                         .iter()
-                        .any(|site| normalized(site.address.text) == wording)
+                        .any(|site| address_key(site.address.text) == wording)
                 {
                     sites.push(SiteChoice {
                         address: Choice {
@@ -202,6 +214,85 @@ impl<'a> Choices<'a> {
                 .activities
                 .iter()
                 .any(|choice| matches_segment(segment, choice.text))
+    }
+
+    pub fn direct_reply(
+        &self,
+        query: &Query,
+        pages: &[Page],
+        excerpts: &[Excerpt<'_>],
+    ) -> Option<Value> {
+        let [site] = self.sites.as_slice() else {
+            return None;
+        };
+        let [email] = self.emails.as_slice() else {
+            return None;
+        };
+        let name = self.names.first()?;
+        if self
+            .names
+            .iter()
+            .any(|other| !has_words(name.text, other.text))
+        {
+            return None;
+        }
+        let site_source = excerpts.get(site.address.source)?;
+        let email_source = excerpts.get(email.source)?;
+        if site_source.page != email_source.page {
+            return None;
+        }
+        let text = &pages.get(site_source.page)?.text;
+        let has_contact_block = text
+            .match_indices(site.address.text)
+            .any(|(start, address)| {
+                let end = start + address.len();
+                let before = text[..start].chars().rev().take(120).collect::<Vec<_>>();
+                let after = text[end..].chars().take(160);
+                let block: String = before
+                    .into_iter()
+                    .rev()
+                    .chain(address.chars())
+                    .chain(after)
+                    .collect();
+                let wording = normalized(&block);
+                has_words(&block, email.text)
+                    && [
+                        "contact",
+                        "direccion",
+                        "domicilio",
+                        "visitanos",
+                        "ubicacion",
+                        "estamos",
+                    ]
+                    .iter()
+                    .any(|label| wording.contains(label))
+                    && !["ejemplo", "direccion de obra", "zona de servicio"]
+                        .iter()
+                        .any(|label| wording.contains(label))
+            });
+        if !has_contact_block {
+            return None;
+        }
+        let activity = self
+            .activities
+            .iter()
+            .position(|choice| matches_segment(&query.segment, choice.text))?;
+        let mut reply = json!({
+            "origin": "corporativa",
+            "name": 0,
+            "activity": activity,
+            "segments": [query.segment],
+            "email": 0,
+            "locations": [0],
+        });
+        if self.phones.len() == 1 {
+            reply["phone"] = json!(0);
+        }
+        if self.taxes.len() == 1 {
+            reply["tax_id"] = json!(0);
+        }
+        self.resolve(&mut reply)?;
+        Some(reply)
     }
 
     pub fn payload(&self) -> Value {

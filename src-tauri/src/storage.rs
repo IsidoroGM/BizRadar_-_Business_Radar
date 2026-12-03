@@ -251,6 +251,7 @@ mod tests {
             reason: "Sin resultados".into(),
             stop: "escasez".into(),
             issues: vec![],
+            discovery: None,
             rows: vec![],
             raw: 0,
             limits: Limits {

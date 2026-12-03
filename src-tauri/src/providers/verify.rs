@@ -1,6 +1,6 @@
 use super::{
     excerpts::Excerpt,
-    pages::{domain, Page},
+    pages::{directory_listing, domain, Page},
 };
 use crate::domain::{
     names, normalized, Company, Conflict, Evidence, Location, Query, Row, Status, PROVINCES,
@@ -164,7 +164,7 @@ static PHONE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\+?[0-9][0-9 ()-]{7,
 static TAX: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$"));
 static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|p º|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
+        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|p [ºo]|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
     )
 });
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b[0-9]{1,4}[a-z]?\b|\bs n\b"));
@@ -278,6 +278,9 @@ fn authorized(facts: &Extraction, pages: &[Page]) -> bool {
     let Some(first) = pages.first() else {
         return false;
     };
+    if pages.iter().any(|page| directory_listing(&page.url)) {
+        return false;
+    }
     if facts.origin == Origin::Autorizada {
         return pages.iter().all(|page| {
             let host = domain(&page.url);
@@ -414,6 +417,8 @@ pub(super) fn matches_segment(kind: &str, activity: &str) -> bool {
         "trabajos en",
         "especializ",
         "impermeabilizamos",
+        "realizamos",
+        "realizando",
     ]);
     match kind {
         "constructoras-edificios" => {
@@ -535,6 +540,12 @@ pub fn evaluate(
                 .filter(|key| SEGMENTS.contains_key(*key) && matches_segment(key, &fact.value))
                 .cloned()
                 .collect::<BTreeSet<_>>();
+            if facts.segments.is_empty()
+                && facts.outside_segment.is_none()
+                && matches_segment(&query.segment, &fact.value)
+            {
+                matched.insert(query.segment.clone());
+            }
             for (parent, children) in [
                 ("constructoras-edificios", &["obra-nueva"][..]),
                 (

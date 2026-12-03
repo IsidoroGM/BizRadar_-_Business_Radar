@@ -2,7 +2,11 @@ use crate::domain::normalized;
 use chrono::{DateTime, Utc};
 use reqwest::{header, redirect::Policy, Client};
 use scraper::{Html, Selector};
-use std::{net::IpAddr, time::Duration};
+use std::{
+    net::IpAddr,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 use url::{Host, Url};
 
 const MAX_BYTES: usize = 650_000;
@@ -54,8 +58,14 @@ pub fn supported(url: &Url) -> bool {
 }
 
 pub fn directory_listing(url: &Url) -> bool {
-    domain(url) == "habitissimo.es"
-        && url.path_segments().and_then(|mut segments| segments.next()) == Some("empresas")
+    let first_segment = url.path_segments().and_then(|mut segments| segments.next());
+    match domain(url).as_str() {
+        "topvalladolid.com" | "paginasamarillas.es" | "proveedores.com" => true,
+        "habitissimo.es" | "humedades.com" | "infoconstruccion.es" => {
+            first_segment == Some("empresas")
+        }
+        _ => false,
+    }
 }
 
 pub fn clean_url(mut url: Url) -> Url {
@@ -65,8 +75,9 @@ pub fn clean_url(mut url: Url) -> Url {
 
 pub async fn read(
     mut url: Url,
-    requests: &mut u32,
+    requests: &AtomicU32,
     max_requests: u32,
+    segment: &str,
 ) -> Result<Page, &'static str> {
     for _ in 0..=3 {
         if !supported(&url) {
@@ -93,10 +104,11 @@ pub async fn read(
             .user_agent("BizRadar/0.4 (lectura de fuentes públicas)")
             .build()
             .map_err(|_| "No se pudo preparar la lectura web")?;
-        if *requests >= max_requests {
-            return Err("Límite de lecturas web alcanzado");
-        }
-        *requests += 1;
+        requests
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                (used < max_requests).then(|| used + 1)
+            })
+            .map_err(|_| "Límite de lecturas web alcanzado")?;
         let mut response = client
             .get(url.clone())
             .send()
@@ -134,7 +146,7 @@ pub async fn read(
                 break;
             }
         }
-        return extract(url, &String::from_utf8_lossy(&bytes));
+        return extract_for_segment(url, &String::from_utf8_lossy(&bytes), segment);
     }
     Err("Demasiadas redirecciones")
 }
@@ -153,7 +165,12 @@ fn append(text: &mut String, part: &str, remaining: &mut usize) {
     }
 }
 
+#[cfg(test)]
 pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
+    extract_for_segment(url, html, "")
+}
+
+fn extract_for_segment(url: Url, html: &str, segment: &str) -> Result<Page, &'static str> {
     let document = Html::parse_document(html);
     let select = |pattern: &str| Selector::parse(pattern).expect("Selector fijo válido");
     let body_selector = select("body");
@@ -226,16 +243,20 @@ pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
                 .any(|word| path.contains(word))
             {
                 0
+            } else if !segment.is_empty() && path.contains(segment) {
+                1
+            } else if path == "/" && target.query().is_none() {
+                2
             } else if ["servicio", "actividad", "especialidad"]
                 .iter()
                 .any(|word| path.contains(word))
             {
-                1
+                3
             } else if ["aviso-legal", "legal", "empresa", "nosotros", "quienes"]
                 .iter()
                 .any(|word| path.contains(word))
             {
-                2
+                4
             } else if [
                 "empresa",
                 "la empresa",
@@ -245,7 +266,7 @@ pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
             ]
             .contains(&label.as_str())
             {
-                3
+                5
             } else {
                 return None;
             };
