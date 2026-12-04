@@ -1,6 +1,6 @@
 # Decisiones de BizRadar
 
-Estado del proyecto al 27 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre, con autorización para implementar la fase 4. La persona promotora del proyecto aprueba las fases y las operaciones externas.
+Estado del proyecto al 30 de noviembre de 2026. Las fases 1 y 2 se cerraron el 26 de noviembre. La fase 3 se entregó y el usuario aprobó el boceto el 27 de noviembre. El MVP se entregó en fase 4 y se aprobó la fase 5 de pruebas. La aceptación de búsquedas reales sigue pendiente tras el primer piloto. La persona promotora del proyecto aprueba las fases y las operaciones externas.
 
 ## Decisiones comunicadas por el usuario
 
@@ -67,8 +67,15 @@ Detalles y verificaciones en [FASE-3.md](FASE-3.md).
 
 La fase 4 se entrega con el instalador NSIS x64 y comprobaciones con datos ficticios en Edge y Windows 11. Qwen3 4B extrajo un correo en una prueba local reducida. Sigue pendiente validar de extremo a extremo el esquema completo y realizar el piloto con Brave una vez confirmado el crédito y configurada la clave. Se registraron cero consultas a Brave y 0 € de coste externo. Instrucciones y resultados en [README.md](README.md) y [FASE-4.md](FASE-4.md).
 
-## Publicación pendiente
+## Pruebas de la fase 5
 
+- Se comprobó el recorrido instalado con datos ficticios y se validó con Excel el archivo guardado desde el diálogo nativo.
+- Se ajustó el esquema local para exigir nombre, actividad y correo y reconstruir las citas literales en Rust. Qwen3 4B verificó un caso ficticio completo en 71,93 segundos en CPU.
+- Se preparó la muestra manual de Madrid, Valladolid y Cabanes. El piloto real registró tres consultas aceptadas por Brave con crédito confirmado. Las tres evaluaciones locales agotaron su plazo y quedaron tres candidatos pendientes y cero empresas verificadas. BizRadar registró 0 € y quedaron 29 intentos en el cupo local. El acta de pruebas está en [FASE-5.md](FASE-5.md).
+
+## Revisión de la fase 6
+
+El usuario aplazó la instalación y la prueba en otro equipo Windows x64. La siguiente comprobación propuesta es una búsqueda real de Valladolid desde el ejecutable candidato en el equipo de desarrollo, sujeta a autorización y a confirmar el crédito del día. [Cierre de la revisión](FASE-6.md#cierre-de-la-revisión)
 
 El repositorio contendrá código, decisiones, esquema, instalación, pruebas y ejemplos ficticios. Las credenciales, los archivos .env con valores reales y los resultados comerciales reales se conservarán fuera del repositorio. El flujo previsto usa ramas de trabajo y pull requests con resumen y evidencias. Podrá proponerse protección de main con comprobaciones y revisión si el plan de GitHub lo permite.
 

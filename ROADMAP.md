@@ -1,6 +1,6 @@
 # Roadmap de BizRadar
 
-Estado al 27 de noviembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 requiere aprobación expresa. Las fases se ordenan por dependencia.
+Estado al 3 de diciembre de 2026. Las fases 1 y 2 están cerradas. El boceto de fase 3 está aprobado. La fase 4 está entregada con las limitaciones de validación registradas. La fase 5 está aprobada y las pruebas locales están completadas. La reproducción local de Valladolid acredita las cuatro referencias. La aceptación en búsqueda real sigue pendiente y la revisión de fase 6 continúa en borrador.
 
 ## Fase 1. Alcance y criterios de aceptación
 
@@ -41,13 +41,15 @@ Se verificaron la demo en Edge, el escritorio instalado, la recuperación del hi
 
 - **Trabajo.** Ejecutar los tres casos acordados desde la aplicación instalada. Medir pertinencia del sector y la zona, exactitud de campos, cobertura frente a una muestra de referencia, duplicados, citas verificables, tiempo y coste. Probar además la persistencia del historial y los estados sin resultados, parciales y de error.
 - **Entrega y comprobación.** Mostrar evidencias de actividad, ubicación y correo según el criterio aprobado. Conciliar los recuentos del informe con los resultados y comprobar que el historial recupera filtros, registros, fuentes e informe. Abrir el Excel y comprobar sus hojas, códigos postales y teléfonos aprobados como texto, así como el tratamiento de valores que puedan parecer fórmulas. Validar CSV y JSON y probar la importación con datos ficticios. Si se ha definido un CRM, validar el mapeo con una importación de muestra.
-- **Coste previsto.** Presentar el presupuesto de pruebas con consumo externo antes de ejecutarlas.
+- **Coste previsto.** 0 €. Se mantienen el máximo de 32 peticiones a Brave durante el piloto y los límites de 8 peticiones y 120 segundos por búsqueda.
+
+La aplicación instalada y el guardado en Excel se comprobaron con datos ficticios. Qwen3 4B verificó un caso ficticio completo. Se contrastó el piloto con la muestra manual. Brave aceptó las tres consultas, pero la evaluación en CPU agotó su plazo en los tres casos. Quedaron cero verificadas y tres pendientes. Los resultados constan en [FASE-5.md](FASE-5.md).
 
 ## Fase 6. Publicación en GitHub y despliegue opcional
 
 - **Trabajo.** Publicar en el repositorio que cree el usuario mediante ramas y pull requests revisables. Incluir código, decisiones, esquema, instrucciones, pruebas, ejemplos ficticios y evidencias de aceptación. Proponer protección de main si el plan lo permite. Incluir despliegue si el usuario lo solicita.
 - **Entrega y comprobación.** Versión reproducible en GitHub con instalador e instrucciones. Comprobar que credenciales, archivos .env con valores reales y resultados comerciales reales quedan fuera del repositorio.
-- **Coste y operaciones.** Alcance explícito para crear un remoto o cambiar su visibilidad si se solicita, subir cambios, abrir o actualizar un pull request, fusionar, publicar una versión y desplegar. Incluir en la aprobación los costes aplicables.
+- **Coste y operaciones.** Se autorizó subir la rama de fase 6 y abrir un pull request en borrador hacia `main`. La revisión conserva el estado de aceptación pendiente. La fusión, la publicación de una versión y el despliegue requieren autorización propia. [Revisión de fase 6](FASE-6.md).
 
 ## Aprobación y cierre
 

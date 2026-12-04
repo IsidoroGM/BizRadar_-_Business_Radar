@@ -1,4 +1,7 @@
-use super::pages::{domain, Page};
+use super::{
+    excerpts::Excerpt,
+    pages::{directory_listing, domain, Page},
+};
 use crate::domain::{
     names, normalized, Company, Conflict, Evidence, Location, Query, Row, Status, PROVINCES,
     SEGMENTS, TOWNS,
@@ -15,17 +18,37 @@ use url::Url;
 pub struct Fact {
     value: String,
     source: usize,
+    #[schemars(skip)]
+    #[serde(default)]
     quote: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Site {
-    kind: String,
+    kind: SiteKind,
     address: Fact,
     municipality: String,
     province: String,
     postcode: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum SiteKind {
+    Sede,
+    Sucursal,
+    Establecimiento,
+}
+
+impl SiteKind {
+    fn as_str(&self) -> &'static str {
+        match self {
+            Self::Sede => "sede",
+            Self::Sucursal => "sucursal",
+            Self::Establecimiento => "establecimiento",
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
@@ -40,14 +63,18 @@ enum Origin {
 #[serde(deny_unknown_fields)]
 pub struct Extraction {
     origin: Origin,
+    #[schemars(required)]
     name: Option<Fact>,
     legal_name: Option<Fact>,
     tax_id: Option<Fact>,
+    #[schemars(required)]
     activity: Option<Fact>,
     segments: Vec<String>,
+    #[schemars(required)]
     email: Option<Fact>,
     phone: Option<Fact>,
     locations: Vec<Site>,
+    #[serde(default)]
     conflicts: Vec<Discrepancy>,
     outside_segment: Option<Fact>,
 }
@@ -58,6 +85,64 @@ struct Discrepancy {
     field: String,
     first: Fact,
     second: Fact,
+}
+
+impl Fact {
+    fn cite(&mut self, excerpts: &[Excerpt<'_>]) {
+        self.quote.clear();
+        let value = self.value.trim();
+        if !(2..=240).contains(&value.chars().count()) {
+            return;
+        }
+        let exact = |excerpt: &Excerpt<'_>| excerpt.text.contains(value);
+        let excerpt = excerpts
+            .get(self.source)
+            .filter(|excerpt| exact(excerpt))
+            .or_else(|| {
+                let mut matches = excerpts.iter().filter(|excerpt| exact(excerpt));
+                let first = matches.next()?;
+                matches
+                    .all(|other| other.page == first.page)
+                    .then_some(first)
+            });
+        let Some((excerpt, (before, after))) = excerpt
+            .and_then(|excerpt| excerpt.text.split_once(value).map(|parts| (excerpt, parts)))
+        else {
+            return;
+        };
+        let start = before.char_indices().rev().nth(79).map_or(0, |(i, _)| i);
+        self.quote.extend(before[start..].chars());
+        self.quote.push_str(value);
+        let remaining = 420 - self.quote.chars().count();
+        self.quote.extend(after.chars().take(remaining));
+        self.source = excerpt.page;
+    }
+}
+
+impl Extraction {
+    pub fn cite(&mut self, excerpts: &[Excerpt<'_>]) {
+        for fact in [
+            &mut self.name,
+            &mut self.legal_name,
+            &mut self.tax_id,
+            &mut self.activity,
+            &mut self.email,
+            &mut self.phone,
+            &mut self.outside_segment,
+        ]
+        .into_iter()
+        .flatten()
+        {
+            fact.cite(excerpts);
+        }
+        for site in &mut self.locations {
+            site.address.cite(excerpts);
+        }
+        for conflict in &mut self.conflicts {
+            conflict.first.cite(excerpts);
+            conflict.second.cite(excerpts);
+        }
+    }
 }
 
 pub struct Observation {
@@ -79,7 +164,7 @@ static PHONE: LazyLock<Regex> = LazyLock::new(|| pattern(r"^\+?[0-9][0-9 ()-]{7,
 static TAX: LazyLock<Regex> = LazyLock::new(|| pattern(r"^[ABCDEFGHJNPQRSUVW][0-9]{7}[0-9A-J]$"));
 static ADDRESS: LazyLock<Regex> = LazyLock::new(|| {
     pattern(
-        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
+        r"\b(calle|c|cl|avenida|av|avda|plaza|pl|paseo|p [ºo]|pza|carretera|ctra|poligono|pol|camino|travesia|ronda|rambla|carrer|avinguda|plaza|urbanizacion|rua|kalea|errepidea|barrio|parque|autovia|via)\b",
     )
 });
 static NUMBER: LazyLock<Regex> = LazyLock::new(|| pattern(r"\b[0-9]{1,4}[a-z]?\b|\bs n\b"));
@@ -94,7 +179,7 @@ pub fn id(prefix: &str, key: &str) -> String {
     )
 }
 
-fn has_words(container: &str, words: &str) -> bool {
+pub(super) fn has_words(container: &str, words: &str) -> bool {
     let words = normalized(words);
     !words.is_empty() && format!(" {} ", normalized(container)).contains(&format!(" {words} "))
 }
@@ -148,7 +233,7 @@ fn put(
     Some(value.into())
 }
 
-fn corporate_email(value: &str, company_domain: &str) -> bool {
+pub(super) fn corporate_email(value: &str, company_domain: &str) -> bool {
     let Some((local, host)) = value.rsplit_once('@') else {
         return false;
     };
@@ -189,8 +274,14 @@ fn corporate_email(value: &str, company_domain: &str) -> bool {
         || (!host.is_empty() && local == company_domain.split('.').next().unwrap_or(""))
 }
 
-fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
-    if origin == Origin::Autorizada {
+fn authorized(facts: &Extraction, pages: &[Page]) -> bool {
+    let Some(first) = pages.first() else {
+        return false;
+    };
+    if pages.iter().any(|page| directory_listing(&page.url)) {
+        return false;
+    }
+    if facts.origin == Origin::Autorizada {
         return pages.iter().all(|page| {
             let host = domain(&page.url);
             ["gob.es", "boe.es", "coam.org", "coac.net", "coacyle.com"]
@@ -198,14 +289,38 @@ fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
                 .any(|suffix| host == *suffix || host.ends_with(&format!(".{suffix}")))
         });
     }
-    let Some(name) = name else {
-        return false;
-    };
-    if origin != Origin::Corporativa || pages.is_empty() {
+    let host = domain(&first.url);
+    if pages.iter().any(|page| domain(&page.url) != host) {
         return false;
     }
-    let host = domain(&pages[0].url);
-    let brand = normalized(&name.value);
+    let own_mail = facts.email.as_ref().is_some_and(|mail| {
+        let value = mail.value.trim();
+        value
+            .rsplit_once('@')
+            .is_some_and(|(_, target)| target.eq_ignore_ascii_case(&host))
+            && corporate_email(value, &host)
+            && evidence(pages, mail, "correo", None).is_some()
+    });
+    [facts.name.as_ref(), facts.legal_name.as_ref()]
+        .into_iter()
+        .flatten()
+        .any(|name| {
+            if evidence(pages, name, "identidad", None).is_none() {
+                return false;
+            }
+            let branded = brand_matches(pages, &name.value);
+            let in_title = pages.iter().any(|page| has_words(&page.title, &name.value));
+            (facts.origin == Origin::Corporativa && branded)
+                || (own_mail && in_title && (facts.origin == Origin::Corporativa || branded))
+        })
+}
+
+pub(super) fn brand_matches(pages: &[Page], name: &str) -> bool {
+    let Some(first) = pages.first() else {
+        return false;
+    };
+    let host = domain(&first.url);
+    let brand = normalized(name);
     let significant = brand.split_whitespace().filter(|token| {
         token.len() >= 4
             && ![
@@ -222,9 +337,12 @@ fn authorized(origin: Origin, pages: &[Page], name: Option<&Fact>) -> bool {
     let compact = brand.replace(' ', "");
     let label = host.split('.').next().unwrap_or("").replace('-', "");
     let named_in_host = label.len() >= 4 && compact.contains(&label);
-    let named_in_title = pages.iter().any(|page| has_words(&page.title, &name.value));
-    (named_in_host || named_in_title && significant.clone().any(|word| label.contains(word)))
-        && pages.iter().all(|page| domain(&page.url) == host)
+    let named_in_title = pages.iter().any(|page| has_words(&page.title, name));
+    named_in_host || named_in_title && significant.clone().any(|word| label.contains(word))
+}
+
+pub(super) fn has_street_address(wording: &str) -> bool {
+    ADDRESS.is_match(wording) && NUMBER.is_match(wording)
 }
 
 fn site(
@@ -236,9 +354,7 @@ fn site(
     let quote = &site.address.quote;
     let address = site.address.value.trim();
     let normalized_address = normalized(address);
-    if !["sede", "establecimiento", "sucursal"].contains(&site.kind.as_str())
-        || !ADDRESS.is_match(&normalized_address)
-        || !NUMBER.is_match(&normalized_address)
+    if !has_street_address(&normalized_address)
         || normalized_address.contains("apartado postal")
         || normalized_address.contains("apartado de correos")
         || !has_words(quote, &site.municipality)
@@ -273,7 +389,7 @@ fn site(
     Some((
         Location {
             id: location_id,
-            tipo: site.kind.clone(),
+            tipo: site.kind.as_str().into(),
             direccion: address.into(),
             municipio: town.clone(),
             provincia: PROVINCES[&code[..2]].clone(),
@@ -285,7 +401,7 @@ fn site(
     ))
 }
 
-fn matches_segment(kind: &str, activity: &str) -> bool {
+pub(super) fn matches_segment(kind: &str, activity: &str) -> bool {
     let wording = normalized(activity);
     let mentions = |pieces: &[&str]| pieces.iter().any(|piece| wording.contains(piece));
     let work = mentions(&[
@@ -293,9 +409,16 @@ fn matches_segment(kind: &str, activity: &str) -> bool {
         "instal",
         "coloc",
         "ejecu",
-        "trabaj",
+        "trabajamos",
+        "trabaja en",
+        "trabajan en",
+        "trabajando en",
+        "trabajos de",
+        "trabajos en",
         "especializ",
         "impermeabilizamos",
+        "realizamos",
+        "realizando",
     ]);
     match kind {
         "constructoras-edificios" => {
@@ -383,11 +506,7 @@ pub fn evaluate(
     pages: &[Page],
     facts: Extraction,
 ) -> Observation {
-    if !authorized(
-        facts.origin,
-        pages,
-        facts.name.as_ref().or(facts.legal_name.as_ref()),
-    ) {
+    if !authorized(&facts, pages) {
         entry.row.reason =
             "La procedencia corporativa o autorizada de la fuente no está acreditada.".into();
         return entry;
@@ -418,9 +537,15 @@ pub fn evaluate(
             let mut matched = facts
                 .segments
                 .iter()
-                .filter(|key| SEGMENTS.contains_key(*key) && matches_segment(key, &fact.quote))
+                .filter(|key| SEGMENTS.contains_key(*key) && matches_segment(key, &fact.value))
                 .cloned()
                 .collect::<BTreeSet<_>>();
+            if facts.segments.is_empty()
+                && facts.outside_segment.is_none()
+                && matches_segment(&query.segment, &fact.value)
+            {
+                matched.insert(query.segment.clone());
+            }
             for (parent, children) in [
                 ("constructoras-edificios", &["obra-nueva"][..]),
                 (
@@ -715,6 +840,119 @@ mod tests {
             "locations":sites, "conflicts":[], "outside_segment":null,
         });
         (placeholder(Some(&url), name), vec![page], data)
+    }
+
+    #[test]
+    fn accreditation_uses_literal_identity_and_corroborated_mail() {
+        let main = "Carrer Portal 7, Cabanes, Girona 17761";
+        let (_, pages, mut reply) = fixture(
+            "almaterra.example",
+            main,
+            "",
+            "ventas@almaterra.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        reply["origin"] = json!("otra");
+        let accepted = serde_json::from_value(reply.clone()).unwrap();
+        assert!(authorized(&accepted, &pages));
+        reply["name"]["quote"] = json!("Frase ausente sobre Almaterra");
+        assert!(!authorized(&serde_json::from_value(reply).unwrap(), &pages));
+
+        let (_, pages, mut reply) = fixture(
+            "almaterra.example",
+            main,
+            "",
+            "ventas@ajeno.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        reply["origin"] = json!("otra");
+        assert!(!authorized(&serde_json::from_value(reply).unwrap(), &pages));
+
+        let (_, pages, reply) = fixture(
+            "almacen-ejemplo.example",
+            main,
+            "",
+            "ventas@almacen-ejemplo.example",
+            "B12345678",
+            "distribuidores-materiales",
+        );
+        assert!(authorized(&serde_json::from_value(reply).unwrap(), &pages));
+    }
+
+    #[test]
+    fn restores_quotes_only_from_the_referenced_original_page() {
+        let schema = serde_json::to_value(schemars::schema_for!(Extraction)).unwrap();
+        for key in ["name", "activity", "email"] {
+            assert!(schema["required"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|entry| entry == key));
+            assert!(!schema["properties"][key].to_string().contains("\"null\""));
+        }
+        assert!(has_street_address(&normalized("P.º del Prado, 7")));
+        let page = Page {
+            url: Url::parse("https://fuente.example/contacto").unwrap(),
+            text: format!(
+                "{} Correo corporativo info@fuente.example. {}",
+                "á".repeat(100),
+                "ñ".repeat(500)
+            ),
+            title: "Fuente".into(),
+            consulted: Utc::now(),
+            related: vec![],
+        };
+        let mut fact: Fact = serde_json::from_value(json!({
+            "value": "info@fuente.example", "source": 0, "quote": "Cita inventada"
+        }))
+        .unwrap();
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
+        assert!(page.text.contains(&fact.quote));
+        assert_eq!(fact.quote.chars().count(), 420);
+        assert!(evidence(std::slice::from_ref(&page), &fact, "correo", None).is_some());
+        fact.source = 1;
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
+        assert_eq!(fact.source, 0);
+        assert!(page.text.contains(&fact.quote));
+        fact.source = 2;
+        fact.cite(&[
+            Excerpt {
+                page: 0,
+                text: &page.text,
+            },
+            Excerpt {
+                page: 1,
+                text: &page.text,
+            },
+        ]);
+        assert!(fact.quote.is_empty());
+        fact.source = 0;
+        fact.cite(&[Excerpt {
+            page: 1,
+            text: "Correo corporativo info@fuente.example",
+        }]);
+        assert_eq!(fact.source, 1);
+        fact.source = 0;
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: "Solo otra parte de la página",
+        }]);
+        assert!(fact.quote.is_empty());
+        fact.source = 0;
+        fact.value = "info@inventado.example".into();
+        fact.cite(&[Excerpt {
+            page: 0,
+            text: &page.text,
+        }]);
+        assert!(fact.quote.is_empty());
     }
 
     #[test]

@@ -277,6 +277,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "bizradar"
+version = "0.4.0"
+dependencies = [
+ "chrono",
+ "keyring",
+ "regex",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "schemars 1.2.3",
+ "scraper",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "tauri-plugin-opener",
+ "tempfile",
+ "tokio",
+ "unicode-normalization",
+ "url",
+ "uuid",
+]
+
+[[package]]
 name = "block-buffer"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -351,31 +376,6 @@ name = "bumpalo"
 version = "3.20.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "87a0cf66fd1eb2fb7b822cb78370d82303750809bc6ba855f3f58e517d3238db"
-
-[[package]]
-name = "bizradar"
-version = "0.4.0"
-dependencies = [
- "chrono",
- "keyring",
- "regex",
- "reqwest 0.12.28",
- "rusqlite",
- "schemars 1.2.3",
- "scraper",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tauri",
- "tauri-build",
- "tauri-plugin-dialog",
- "tauri-plugin-opener",
- "tempfile",
- "tokio",
- "unicode-normalization",
- "url",
- "uuid",
-]
 
 [[package]]
 name = "bytemuck"

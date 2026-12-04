@@ -1,11 +1,16 @@
+use crate::domain::normalized;
 use chrono::{DateTime, Utc};
 use reqwest::{header, redirect::Policy, Client};
 use scraper::{Html, Selector};
-use std::{net::IpAddr, time::Duration};
+use std::{
+    net::IpAddr,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Duration,
+};
 use url::{Host, Url};
 
 const MAX_BYTES: usize = 650_000;
-const MAX_CHARS: usize = 3_000;
+const MAX_CHARS: usize = 24_000;
 
 pub struct Page {
     pub url: Url,
@@ -52,6 +57,17 @@ pub fn supported(url: &Url) -> bool {
         && url.port().is_none()
 }
 
+pub fn directory_listing(url: &Url) -> bool {
+    let first_segment = url.path_segments().and_then(|mut segments| segments.next());
+    match domain(url).as_str() {
+        "topvalladolid.com" | "paginasamarillas.es" | "proveedores.com" => true,
+        "habitissimo.es" | "humedades.com" | "infoconstruccion.es" => {
+            first_segment == Some("empresas")
+        }
+        _ => false,
+    }
+}
+
 pub fn clean_url(mut url: Url) -> Url {
     url.set_fragment(None);
     url
@@ -59,8 +75,9 @@ pub fn clean_url(mut url: Url) -> Url {
 
 pub async fn read(
     mut url: Url,
-    requests: &mut u32,
+    requests: &AtomicU32,
     max_requests: u32,
+    segment: &str,
 ) -> Result<Page, &'static str> {
     for _ in 0..=3 {
         if !supported(&url) {
@@ -87,10 +104,11 @@ pub async fn read(
             .user_agent("BizRadar/0.4 (lectura de fuentes públicas)")
             .build()
             .map_err(|_| "No se pudo preparar la lectura web")?;
-        if *requests >= max_requests {
-            return Err("Límite de lecturas web alcanzado");
-        }
-        *requests += 1;
+        requests
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                (used < max_requests).then(|| used + 1)
+            })
+            .map_err(|_| "Límite de lecturas web alcanzado")?;
         let mut response = client
             .get(url.clone())
             .send()
@@ -128,12 +146,31 @@ pub async fn read(
                 break;
             }
         }
-        return extract(url, &String::from_utf8_lossy(&bytes));
+        return extract_for_segment(url, &String::from_utf8_lossy(&bytes), segment);
     }
     Err("Demasiadas redirecciones")
 }
 
-fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
+fn append(text: &mut String, part: &str, remaining: &mut usize) {
+    if part.is_empty() || *remaining == 0 {
+        return;
+    }
+    if !text.is_empty() {
+        text.push(' ');
+        *remaining -= 1;
+    }
+    for ch in part.chars().take(*remaining) {
+        text.push(ch);
+        *remaining -= 1;
+    }
+}
+
+#[cfg(test)]
+pub(super) fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
+    extract_for_segment(url, html, "")
+}
+
+fn extract_for_segment(url: Url, html: &str, segment: &str) -> Result<Page, &'static str> {
     let document = Html::parse_document(html);
     let select = |pattern: &str| Selector::parse(pattern).expect("Selector fijo válido");
     let body_selector = select("body");
@@ -147,8 +184,9 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
         .map(|item| item.text().collect::<String>())
         .unwrap_or_default();
     let mut text = String::new();
+    let mut remaining = MAX_CHARS;
     for node in body.descendants() {
-        if text.chars().count() >= MAX_CHARS {
+        if remaining == 0 {
             break;
         }
         if std::iter::once(node).chain(node.ancestors()).any(|parent| {
@@ -173,10 +211,7 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
         if let Some(value) = node.value().as_text() {
             let part = value.split_whitespace().collect::<Vec<_>>().join(" ");
             if !part.is_empty() {
-                if !text.is_empty() {
-                    text.push(' ');
-                }
-                text.extend(part.chars().take(MAX_CHARS - text.chars().count()));
+                append(&mut text, &part, &mut remaining);
             }
         } else if let Some(email) = node
             .value()
@@ -185,11 +220,7 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
             .and_then(|value| value.strip_prefix("mailto:"))
         {
             let email = email.split('?').next().unwrap_or_default();
-            text.extend(
-                format!(" {email}")
-                    .chars()
-                    .take(MAX_CHARS - text.chars().count()),
-            );
+            append(&mut text, email, &mut remaining);
         }
     }
     if text.is_empty() {
@@ -198,27 +229,44 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
     let mut related = document
         .select(&select("a[href]"))
         .filter_map(|item| {
-            let target = clean_url(url.join(item.value().attr("href")?).ok()?);
-            (supported(&target) && domain(&target) == domain(&url) && target != url)
-                .then_some(target)
+            let target = clean_url(url.join(item.value().attr("href")?.trim()).ok()?);
+            if !supported(&target) || domain(&target) != domain(&url) || target == url {
+                return None;
+            }
+            let label = normalized(&item.text().collect::<Vec<_>>().join(" "));
+            Some((target, label))
         })
-        .filter_map(|target| {
+        .filter_map(|(target, label)| {
             let path = target.path().to_ascii_lowercase();
             let priority = if ["contact", "delegacion", "ubicacion", "tienda"]
                 .iter()
                 .any(|word| path.contains(word))
             {
                 0
+            } else if !segment.is_empty() && path.contains(segment) {
+                1
+            } else if path == "/" && target.query().is_none() {
+                2
             } else if ["servicio", "actividad", "especialidad"]
                 .iter()
                 .any(|word| path.contains(word))
             {
-                1
+                3
             } else if ["aviso-legal", "legal", "empresa", "nosotros", "quienes"]
                 .iter()
                 .any(|word| path.contains(word))
             {
-                2
+                4
+            } else if [
+                "empresa",
+                "la empresa",
+                "nuestra empresa",
+                "quienes somos",
+                "sobre nosotros",
+            ]
+            .contains(&label.as_str())
+            {
+                5
             } else {
                 return None;
             };
@@ -247,6 +295,23 @@ fn extract(url: Url, html: &str) -> Result<Page, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn follows_an_explicit_company_link_even_when_the_path_names_the_activity() {
+        let home = Url::parse("https://ejemplo.test/").unwrap();
+        let html = concat!(
+            "<p>Una empresa publica estas páginas.</p>",
+            "<a href='/impermeabilizaciones-local'>EMPRESA</a>",
+            "<a href='/contacto'>Contacto</a><a href='/aviso-legal'>Aviso legal</a>",
+            "<a href='https://externo.test/publicidad'>Empresa</a>"
+        );
+        let page = extract(home, html).unwrap();
+        let paths: Vec<_> = page.related.iter().map(Url::path).collect();
+        assert_eq!(
+            paths,
+            ["/contacto", "/aviso-legal", "/impermeabilizaciones-local"]
+        );
+    }
 
     #[test]
     fn reads_only_bounded_public_html_and_ignores_invisible_contacts() {
